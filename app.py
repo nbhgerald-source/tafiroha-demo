@@ -81,6 +81,32 @@ def teledeclaration_disponible(client):
     return profil_pays(client).get("teledeclaration") == "xml_edi_ci"
 
 
+# Un taux de TVA ou de cotisation n'a pas la meme valeur selon sa source : un
+# chiffre releve chez un cabinet international n'est pas une valeur glanee sur
+# un comparateur en ligne. Le collaborateur doit le voir avant de s'appuyer
+# dessus dans un dossier.
+FIABILITE = {
+    "verifie": ("Vérifié", "#1e8449", "#eafaf1",
+                "Relevé chez un cabinet international ou un organisme officiel, "
+                "à la date indiquée."),
+    "a_confirmer": ("À confirmer", "#b9770e", "#fef9e7",
+                    "Sources concordantes mais secondaires : confirmez auprès de "
+                    "l'administration fiscale ou de la caisse nationale avant de "
+                    "vous y fier pour un dossier."),
+    "non_verifie": ("Non vérifié", "#a93226", "#fdedec",
+                    "Aucune source fiable trouvée : la valeur est absente du "
+                    "référentiel. Les contrôles qui en dépendent sont désactivés."),
+}
+
+
+def fiabilite_profil(profil):
+    """Libelle, couleurs et explication de la fiabilite d'un profil pays."""
+    cle = (profil or {}).get("fiabilite") or "non_verifie"
+    libelle, couleur, fond, explication = FIABILITE.get(cle, FIABILITE["non_verifie"])
+    return {"cle": cle, "libelle": libelle, "couleur": couleur, "fond": fond,
+            "explication": explication}
+
+
 def render(name, **ctx):
     tpl = jinja_env.get_template(name)
     return tpl.render(**ctx)
@@ -94,6 +120,25 @@ def fmt(v):
     except (TypeError, ValueError):
         return v
     return "{:,.0f}".format(v).replace(",", " ")
+
+
+MOIS_FR = ("janvier", "f\u00e9vrier", "mars", "avril", "mai", "juin", "juillet",
+           "ao\u00fbt", "septembre", "octobre", "novembre", "d\u00e9cembre")
+
+
+def fmt_periode(v):
+    """\"2026-09\" -> \"septembre 2026\". Une date de source doit se lire, pas se
+    decoder : c'est elle qui dit si un taux est encore d'actualite."""
+    txt = str(v or "").strip()
+    morceaux = txt.split("-")
+    if len(morceaux) >= 2:
+        try:
+            mois = int(morceaux[1])
+            if 1 <= mois <= 12:
+                return "%s %s" % (MOIS_FR[mois - 1], morceaux[0])
+        except ValueError:
+            pass
+    return txt
 
 
 def fmt_taux(v):
@@ -158,6 +203,7 @@ jinja_env.filters["fmt"] = fmt
 jinja_env.filters["slug"] = slug
 jinja_env.filters["pct"] = fmt_pct
 jinja_env.filters["taux"] = fmt_taux
+jinja_env.filters["periode"] = fmt_periode
 jinja_env.filters["landscape"] = is_landscape
 
 
@@ -4450,6 +4496,10 @@ def _revision_params(conn, client_id, client=None):
         p["pays"] = profil
         p["taux_tva"] = profil.get("taux_tva")
     appliquer(propres)
+    # Les controles doivent pouvoir distinguer un taux herite du referentiel
+    # d'un taux saisi expressement pour ce dossier : le second engage le
+    # collaborateur, le premier non.
+    p["_surcharges"] = sorted({cle for cle, _ in propres})
     return p
 
 
@@ -5877,9 +5927,18 @@ def view_client_dashboard(req, conn, user, client_id):
     # Un utilisateur rattache a plusieurs dossiers doit pouvoir passer de
     # l'un a l'autre : sans ce lien, il restait prisonnier du premier ouvert.
     plusieurs = user["role"] == "client" and len(user_client_ids(conn, user)) > 1
+    profil = profil_pays(client)
+    # Taux effectivement retenu par les controles : il peut venir du referentiel
+    # pays ou d'une surcharge saisie pour ce dossier. Afficher les deux evite de
+    # chercher pourquoi un controle compare a un taux inattendu.
+    taux_retenu = _revision_params(conn, client_id, client).get("taux_tva")
     return Response(render("client_dashboard.html", user=user, client=client,
                            exercices=exercices, plusieurs_clients=plusieurs,
-                           pays=profil_pays(client), pays_choix=PAYS_CHOIX,
+                           pays=profil, pays_choix=PAYS_CHOIX,
+                           fiabilite=fiabilite_profil(profil),
+                           taux_retenu=taux_retenu,
+                           taux_surcharge=(taux_retenu is not None
+                                           and taux_retenu != profil.get("taux_tva")),
                            message=message))
 
 

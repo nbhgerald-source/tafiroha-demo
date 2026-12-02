@@ -96,6 +96,23 @@ DEFAUTS = {
 }
 
 
+_MOIS_FR = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet",
+            "aout", "septembre", "octobre", "novembre", "decembre")
+
+
+def _fmt_periode(v):
+    """\"2026-09\" -> \"septembre 2026\"."""
+    morceaux = str(v or "").strip().split("-")
+    if len(morceaux) >= 2:
+        try:
+            mois = int(morceaux[1])
+            if 1 <= mois <= 12:
+                return "%s %s" % (_MOIS_FR[mois - 1], morceaux[0])
+        except ValueError:
+            pass
+    return str(v or "")
+
+
 def _fmt_taux(x):
     """19.25 -> "19,25" ; 18.0 -> "18". Un taux affiche 19,2 au lieu de 19,25
     fait douter de tout le reste du message."""
@@ -116,6 +133,9 @@ def _pays(p):
         "identifiant_long": prof.get("identifiant_long") or "Identifiant fiscal",
         "taux_tva": prof.get("taux_tva", 18.0),
         "teledeclaration": prof.get("teledeclaration", "xml_edi_ci"),
+        "fiabilite": prof.get("fiabilite") or "verifie",
+        "source": prof.get("source") or "",
+        "verifie_le": prof.get("verifie_le") or "",
     }
 
 # Nombre maximum d'occurrences detaillees par code avant condensation.
@@ -696,6 +716,23 @@ def controles_fis(c, balN, resultat):
               "(FIS-01 et FIS-14) sont desactives. Renseignez le taux dans les "
               "parametres de revision du dossier pour les activer."
               % pays["nom"], INFO)
+
+    # Un taux non garanti ne doit pas se presenter comme une certitude : le
+    # collaborateur qui oppose un ecart de taux a son client doit savoir d'ou
+    # vient le taux de reference et a quelle date il a ete constate.
+    surcharge = "taux_tva" in (getattr(c, "p_explicites", None) or ())
+    if taux_attendu is not None and not surcharge \
+            and pays["fiabilite"] != "verifie" and (tva_col > 0 or tva_rec > 0):
+        c.add("FIS-16", "FIS",
+              "Taux normal de TVA de %s %% retenu pour %s : cette valeur n'est pas "
+              "garantie (source : %s%s). Confirmez-la aupres de l'administration "
+              "fiscale avant d'opposer un ecart de taux au client, ou saisissez le "
+              "taux exact dans les parametres de revision du dossier."
+              % (_fmt_taux(taux_attendu), pays["nom"],
+                 pays["source"] or "non documentee",
+                 (", constatee en %s" % _fmt_periode(pays["verifie_le"]))
+                 if pays["verifie_le"] else ""),
+              INFO)
 
     if ca > 0 and tva_col > 0 and taux_attendu is not None:
         taux = 100.0 * tva_col / ca
@@ -1706,7 +1743,9 @@ def run_controls(balN, balN1, bilan=None, resultat=None, tft=None, manual=None,
     c = _Collecteur(p)
     # Memoire des parametres explicitement surcharges pour ce dossier : un taux
     # de TVA saisi a la main doit primer sur le silence du referentiel pays.
-    c.p_explicites = set(params or ())
+    # Les autres cles de params viennent des defauts ou du referentiel : elles
+    # n'engagent pas le collaborateur.
+    c.p_explicites = set(p.get("_surcharges") or ())
 
     if SENS_PLAN_ERREUR:
         c.add("MAP-11", "MAP",

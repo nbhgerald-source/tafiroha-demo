@@ -40,6 +40,76 @@
     de révision restent produits normalement.
     {% endif %}
   </p>
+
+  <h4 style="margin:18px 0 8px;">
+    Paramètres fiscaux et sociaux de l'Etat
+    <span style="display:inline-block;margin-left:8px;padding:2px 9px;border-radius:11px;
+                 font-size:12px;font-weight:600;vertical-align:middle;
+                 color:{{ fiabilite['couleur'] }};background:{{ fiabilite['fond'] }};
+                 border:1px solid {{ fiabilite['couleur'] }};">{{ fiabilite['libelle'] }}</span>
+  </h4>
+  <table style="margin-top:4px;">
+    <tr>
+      <th style="width:38%;">TVA — taux normal</th>
+      <td>
+        {% if pays['taux_tva'] is none %}
+        <span style="color:{{ fiabilite['couleur'] }};">inconnu pour cet Etat</span>
+        {% else %}{{ pays['taux_tva']|taux }} %{% endif %}
+        {% if pays['taux_tva_reduits'] %}
+        <span class="muted">· taux réduits :
+          {% for t in pays['taux_tva_reduits'] %}{{ t|taux }} %{% if not loop.last %}, {% endif %}{% endfor %}
+        </span>
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <th>Taux retenu par les contrôles</th>
+      <td>
+        {% if taux_retenu is none %}
+        <span style="color:{{ fiabilite['couleur'] }};">aucun — les contrôles de taux
+          implicite de TVA (FIS-01 et FIS-14) sont désactivés pour ce dossier</span>
+        {% else %}{{ taux_retenu|taux }} %
+          {% if taux_surcharge %}<span class="muted">(saisi dans les paramètres de
+            révision du dossier, il prime sur le référentiel)</span>
+          {% else %}<span class="muted">(référentiel de l'Etat)</span>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <th>Cotisations sociales</th>
+      <td>
+        {% if pays['cotisations'] and pays['cotisations']['employeur'] is not none %}
+        employeur {{ pays['cotisations']['employeur']|taux }} %
+        {% if pays['cotisations']['salarie'] is not none %}
+        · salarié {{ pays['cotisations']['salarie']|taux }} %{% endif %}
+        {% if pays['cotisations']['plafond'] %}
+        · plafond {{ pays['cotisations']['plafond']|fmt }} {{ pays['monnaie'] }}/mois
+        {% else %}<span class="muted">· pas de plafond unique</span>{% endif %}
+        {% else %}
+        <span style="color:{{ fiabilite['couleur'] }};">non renseignées pour cet Etat</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% if pays['cotisations'] and pays['cotisations']['autres_charges_patronales']
+          and pays['cotisations']['autres_charges_patronales'] != '—' %}
+    <tr><th>Autres charges patronales</th>
+      <td class="muted">{{ pays['cotisations']['autres_charges_patronales'] }}</td></tr>
+    {% endif %}
+    {% if pays['cotisations'] and pays['cotisations']['note'] %}
+    <tr><th>Détail</th><td class="muted">{{ pays['cotisations']['note'] }}</td></tr>
+    {% endif %}
+    <tr><th>Source</th>
+      <td class="muted">{{ pays['source'] or 'non documentée' }}{% if pays['verifie_le']
+        and fiabilite['cle'] != 'non_verifie' %}
+        · constatée en {{ pays['verifie_le']|periode }}{% endif %}</td></tr>
+  </table>
+  <p style="margin-top:10px;padding:10px 14px;border-radius:4px;line-height:1.55;
+            font-size:13px;color:{{ fiabilite['couleur'] }};background:{{ fiabilite['fond'] }};
+            border-left:4px solid {{ fiabilite['couleur'] }};">
+    <strong>{{ fiabilite['libelle'] }}</strong> — {{ fiabilite['explication'] }}
+    Les taux changent à chaque loi de finances : vérifiez la date de la source
+    avant d'opposer un écart de taux à un client.
+  </p>
 </div>
 {% endif %}
 <div class="card">
