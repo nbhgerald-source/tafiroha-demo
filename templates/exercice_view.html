@@ -381,7 +381,13 @@
     <a href="/exercice/{{ exo['id'] }}/revision" class="btn no-print" style="margin-left:8px;background:#1a5276;">Réviser le dossier</a>
     <a href="/exercice/{{ exo['id'] }}/pointage" class="btn no-print" style="margin-left:8px;background:#0e6655;">Codification des comptes</a>
     <a href="/exercice/{{ exo['id'] }}/export.xlsx" class="btn no-print" style="margin-left:8px">Exporter en Excel</a>
+    {% if edi_dispo %}
     <a href="/exercice/{{ exo['id'] }}/export.xml" class="btn no-print" style="margin-left:8px">Exporter XML EDI</a>
+    {% else %}
+    <span class="muted no-print" style="margin-left:8px;font-size:13px;">
+      Dossier {{ pays['nom'] }} : pas de format de télédéclaration national.
+    </span>
+    {% endif %}
     {% endif %}
   </p>
 </div>

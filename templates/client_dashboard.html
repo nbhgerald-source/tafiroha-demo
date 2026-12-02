@@ -2,7 +2,9 @@
 {% block content %}
 <div class="card">
   <h2>{{ client['raison_sociale'] }}</h2>
-  <p class="muted">NCC : {{ client['ncc'] or '—' }} · NTD : {{ client['ntd'] or '—' }}</p>
+  <p class="muted">{{ pays['identifiant'] }} : {{ client['ncc'] or '—' }} · NTD : {{ client['ntd'] or '—' }}
+    · Etat : {{ pays['nom'] }}</p>
+  {% if message %}<div class="ok">{{ message }}</div>{% endif %}
   {% if user['role'] == 'admin' %}<a href="/admin">← Retour au cabinet</a>{% endif %}
   {% if plusieurs_clients %}<a href="/mes-clients">← Changer de dossier client</a>{% endif %}
   {% if user['role'] in ('admin', 'gestionnaire') %}
@@ -10,6 +12,36 @@
   &nbsp;·&nbsp;<a href="/client/{{ client['id'] }}/dossier.tafiroha">Exporter le dossier complet</a>
   {% endif %}
 </div>
+{% if user['role'] in ('admin', 'gestionnaire') %}
+<div class="card">
+  <h3>Etat OHADA du dossier</h3>
+  <p class="muted">
+    Le référentiel comptable SYSCOHADA est commun aux 17 Etats. L'Etat du dossier
+    détermine l'intitulé de l'identifiant fiscal, le taux de TVA retenu par défaut
+    dans les contrôles et la possibilité de produire un fichier de télédéclaration.
+  </p>
+  <form method="post" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+    <div>
+      <label>Etat</label>
+      <select name="pays">
+        {% for code, nom in pays_choix %}
+        <option value="{{ code }}"{% if code == pays['code'] %} selected{% endif %}>{{ nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="muted" style="margin-top:10px;">
+    Télédéclaration :
+    {% if pays['teledeclaration'] == 'xml_edi_ci' %}
+    fichier XML e-impôts (DGI Côte d'Ivoire) disponible.
+    {% else %}
+    aucun format national disponible pour cet Etat. La liasse Excel et le rapport
+    de révision restent produits normalement.
+    {% endif %}
+  </p>
+</div>
+{% endif %}
 <div class="card">
   <h3>Historique des exercices</h3>
   <table>

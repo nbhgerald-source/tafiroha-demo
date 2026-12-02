@@ -6,7 +6,18 @@
   <form method="post">
     <label>Raison sociale</label>
     <input name="raison_sociale" required>
-    <label>NCC (numéro de compte contribuable)</label>
+    <label>Etat OHADA du dossier</label>
+    <select name="pays">
+      {% for code, nom in pays_choix %}
+      <option value="{{ code }}"{% if code == pays_defaut %} selected{% endif %}>{{ nom }}</option>
+      {% endfor %}
+    </select>
+    <p class="muted" style="margin:4px 0 12px;">
+      Le référentiel comptable SYSCOHADA est le même partout. L'Etat détermine
+      l'identifiant fiscal, le taux de TVA par défaut et la disponibilité de la
+      télédéclaration (aujourd'hui e-impôts, Côte d'Ivoire uniquement).
+    </p>
+    <label>Identifiant fiscal (NCC, NINEA, NIU, IFU, NIF…)</label>
     <input name="ncc">
     <label>NTD</label>
     <input name="ntd">

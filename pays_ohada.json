@@ -1,0 +1,39 @@
+{
+  "_lisez_moi": [
+    "Referentiel des 17 Etats parties au traite OHADA.",
+    "Le referentiel comptable (plan de comptes, bilan, compte de resultat, TFT,",
+    "notes annexes) est harmonise par l'AUDCIF : il est identique partout.",
+    "La fiscalite et la teledeclaration, elles, relevent de chaque Etat.",
+    "Ce fichier ne porte que ce qui est specifique a un pays.",
+    "",
+    "ATTENTION : les taux changent a chaque loi de finances. Le champ",
+    "'verifie_le' indique la date a laquelle la valeur a ete constatee.",
+    "Verifiez-la avant de vous y fier pour un exercice recent.",
+    "",
+    "teledeclaration : format de fichier produit par l'application pour ce",
+    "pays. 'xml_edi_ci' est le format e-impots de la DGI de Cote d'Ivoire.",
+    "null signifie que l'application ne sait pas produire de fichier de",
+    "teledeclaration pour ce pays : la liasse Excel et le rapport de revision",
+    "restent disponibles."
+  ],
+  "defaut": "CI",
+  "pays": {
+    "BJ": {"nom": "Bénin", "identifiant": "IFU", "identifiant_long": "Identifiant fiscal unique", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "BF": {"nom": "Burkina Faso", "identifiant": "IFU", "identifiant_long": "Identifiant financier unique", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "CM": {"nom": "Cameroun", "identifiant": "NIU", "identifiant_long": "Numéro d'identifiant unique", "taux_tva": 19.25, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "CF": {"nom": "République centrafricaine", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 19.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "KM": {"nom": "Comores", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": null, "monnaie": "KMF", "teledeclaration": null, "verifie_le": null},
+    "CG": {"nom": "Congo", "identifiant": "NIU", "identifiant_long": "Numéro d'identité unique", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "CI": {"nom": "Côte d'Ivoire", "identifiant": "NCC", "identifiant_long": "Numéro de compte contribuable", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": "xml_edi_ci", "verifie_le": "2026-11"},
+    "GA": {"nom": "Gabon", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "GN": {"nom": "Guinée", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "GNF", "teledeclaration": null, "verifie_le": null},
+    "GW": {"nom": "Guinée-Bissau", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": null, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "GQ": {"nom": "Guinée équatoriale", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 15.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "ML": {"nom": "Mali", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "NE": {"nom": "Niger", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 19.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "CD": {"nom": "République démocratique du Congo", "identifiant": "NIF", "identifiant_long": "Numéro d'impôt", "taux_tva": 16.0, "monnaie": "CDF", "teledeclaration": null, "verifie_le": null},
+    "SN": {"nom": "Sénégal", "identifiant": "NINEA", "identifiant_long": "Numéro d'identification nationale des entreprises et associations", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "TD": {"nom": "Tchad", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
+    "TG": {"nom": "Togo", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null}
+  }
+}

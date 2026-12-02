@@ -88,7 +88,35 @@ DEFAUTS = {
     "tva_tolerance_points": 3.0,   # ecart tolere sur le taux implicite
     "ratio_social_min": 10.0,      # 664 / 661 minimum attendu, en %
     "ratio_social_max": 40.0,      # maximum attendu, en %
+    # Profil de l'Etat OHADA dont releve le dossier. Le referentiel comptable
+    # (AUDCIF) est commun aux 17 Etats ; la fiscalite et la teledeclaration
+    # relevent de chacun. Les controles qui dependent d'une regle nationale
+    # lisent ce profil au lieu de supposer la Cote d'Ivoire.
+    "pays": None,
 }
+
+
+def _fmt_taux(x):
+    """19.25 -> "19,25" ; 18.0 -> "18". Un taux affiche 19,2 au lieu de 19,25
+    fait douter de tout le reste du message."""
+    try:
+        s = ("%.2f" % float(x)).rstrip("0").rstrip(".")
+    except (TypeError, ValueError):
+        return str(x)
+    return s.replace(".", ",")
+
+
+def _pays(p):
+    """Profil de l'Etat du dossier, avec un repli neutre."""
+    prof = p.get("pays") or {}
+    return {
+        "code": prof.get("code") or "CI",
+        "nom": prof.get("nom") or "Cote d'Ivoire",
+        "identifiant": prof.get("identifiant") or "NCC",
+        "identifiant_long": prof.get("identifiant_long") or "Identifiant fiscal",
+        "taux_tva": prof.get("taux_tva", 18.0),
+        "teledeclaration": prof.get("teledeclaration", "xml_edi_ci"),
+    }
 
 # Nombre maximum d'occurrences detaillees par code avant condensation.
 PLAFOND_DEFAUT = 40
@@ -655,7 +683,21 @@ def controles_fis(c, balN, resultat):
     tva_rec = abs(_somme(balN, 44500, 44600, "mvt_debit"))
     achats = abs(_somme(balN, 60000, 61000, "mvt_debit"))
 
-    if ca > 0 and tva_col > 0:
+    pays = _pays(p)
+    # Le taux normal de TVA est national. Lorsqu'il est inconnu pour l'Etat du
+    # dossier, les controles de taux implicite n'ont aucun sens : on le dit, au
+    # lieu de comparer a 18 % par defaut.
+    taux_attendu = p.get("taux_tva")
+    if pays["taux_tva"] is None and "taux_tva" not in (getattr(c, "p_explicites", None) or ()):
+        taux_attendu = None
+    if taux_attendu is None and (tva_col > 0 or tva_rec > 0):
+        c.add("FIS-15", "FIS",
+              "Taux normal de TVA inconnu pour %s : les controles de taux implicite "
+              "(FIS-01 et FIS-14) sont desactives. Renseignez le taux dans les "
+              "parametres de revision du dossier pour les activer."
+              % pays["nom"], INFO)
+
+    if ca > 0 and tva_col > 0 and taux_attendu is not None:
         taux = 100.0 * tva_col / ca
         if abs(taux - p["taux_tva"]) > p["tva_tolerance_points"]:
             # On expose le detail du calcul : sans les composantes, le taux seul
@@ -664,14 +706,14 @@ def controles_fis(c, balN, resultat):
             ca_taxable = tva_col / (p["taux_tva"] / 100.0) if p["taux_tva"] else 0
             part = 100.0 * ca_taxable / ca if ca else 0
             c.add("FIS-01", "FIS",
-                  "Taux de TVA collectee implicite de %.2f %% contre %.1f %% attendu. "
-                  "Calcul : TVA facturee %s (comptes 443x, mouvements crediteurs) "
+                  "Taux de TVA collectee implicite de %.2f %% contre %s %% attendu "
+                  "(%s). Calcul : TVA facturee %s (comptes 443x, mouvements crediteurs) "
                   "rapportee au chiffre d'affaires net %s (comptes 70x). "
-                  "Au taux de %.1f %%, cette TVA correspondrait a un chiffre d'affaires "
+                  "Au taux de %s %%, cette TVA correspondrait a un chiffre d'affaires "
                   "taxable de %s, soit %.1f %% du total : verifier que le solde releve "
                   "bien d'operations exonerees ou exportees."
-                  % (taux, p["taux_tva"], _fmt(tva_col), _fmt(ca),
-                     p["taux_tva"], _fmt(ca_taxable), part),
+                  % (taux, _fmt_taux(p["taux_tva"]), pays["nom"], _fmt(tva_col), _fmt(ca),
+                     _fmt_taux(p["taux_tva"]), _fmt(ca_taxable), part),
                   JUSTIFIER, None, tva_col)
     if tva_col > 0 and ca == 0:
         c.add("FIS-02", "FIS",
@@ -684,14 +726,15 @@ def controles_fis(c, balN, resultat):
         c.add("FIS-04", "FIS",
               "TVA recuperable de %s comptabilisee (comptes 445x) sans aucun achat "
               "sur les comptes 60x" % _fmt(tva_rec), MAJEUR, None, tva_rec)
-    elif tva_rec > 0 and achats > 0:
+    elif tva_rec > 0 and achats > 0 and taux_attendu is not None:
         taux_rec = 100.0 * tva_rec / achats
         if abs(taux_rec - p["taux_tva"]) > p["tva_tolerance_points"]:
             c.add("FIS-14", "FIS",
-                  "Taux de TVA recuperable implicite de %.2f %% contre %.1f %% attendu. "
-                  "Calcul : TVA recuperable %s (comptes 445x) rapportee aux achats %s "
+                  "Taux de TVA recuperable implicite de %.2f %% contre %s %% attendu "
+                  "(%s). Calcul : TVA recuperable %s (comptes 445x) rapportee aux achats %s "
                   "(comptes 60x). Verifier les achats non soumis a TVA et la TVA non "
-                  "deductible." % (taux_rec, p["taux_tva"], _fmt(tva_rec), _fmt(achats)),
+                  "deductible." % (taux_rec, _fmt_taux(p["taux_tva"]), pays["nom"],
+                                   _fmt(tva_rec), _fmt(achats)),
                   JUSTIFIER, None, tva_rec)
 
     tva_immo = abs(_somme(balN, 44510, 44520, "mvt_debit"))
@@ -1485,7 +1528,7 @@ def _controle_listes_imposees(c, textes):
             if txt and xe._cle_comparaison(txt) not in valides:
                 fautifs.append("%s ligne %d : \"%s\""
                                % (libelles.get(colonne, colonne), int(m.group(2)) + 1, txt))
-    if fautifs:
+    if fautifs and _pays(c.p)["teledeclaration"] == "xml_edi_ci":
         c.add("CPL-11", "CPL",
               "NOTE 13 : %d valeur(s) hors du referentiel DGI — %s. e-impots "
               "rejette la liasse entiere avec le message \"La valeur ne fait pas "
@@ -1497,11 +1540,30 @@ def _controle_listes_imposees(c, textes):
 
 
 def controles_cpl(c, client, exo, manual, balN, textes=None):
-    _controle_listes_imposees(c, textes)
+    pays = _pays(c.p)
+    edi = pays["teledeclaration"] == "xml_edi_ci"
+    # Les referentiels de valeurs imposees (listes deroulantes) et le controle
+    # du referentiel pays de la NOTE 13 sont ceux du portail e-impots ivoirien.
+    # Hors Cote d'Ivoire, ils bloqueraient un depot qui n'existe pas.
+    if edi:
+        _controle_listes_imposees(c, textes)
     if not (client and str(client["ncc"] or "").strip()):
-        c.add("CPL-01", "CPL",
-              "NCC du client non renseigne : le fichier XML sera rejete par la DGI",
-              BLOQUANT)
+        if edi:
+            c.add("CPL-01", "CPL",
+                  "%s du client non renseigne : le fichier XML sera rejete par la DGI"
+                  % pays["identifiant"], BLOQUANT)
+        else:
+            c.add("CPL-01", "CPL",
+                  "%s du client non renseigne (%s, %s)"
+                  % (pays["identifiant"], pays["identifiant_long"], pays["nom"]),
+                  MAJEUR)
+    if not edi:
+        c.add("CPL-12", "CPL",
+              "Dossier rattache a %s : aucun format de teledeclaration n'est "
+              "disponible pour cet Etat. La liasse Excel et le rapport de revision "
+              "sont produits normalement ; les etats propres a la Cote d'Ivoire "
+              "(NOTE 37 taux d'impot BIC, feuilles SUPPL et DGI-INS, fichier XML "
+              "e-impots) ne sont pas a servir." % pays["nom"], INFO)
     d1 = exo["date_debut"] if exo else None
     d2 = exo["date_fin"] if exo else None
     if not (d1 and d2):
@@ -1631,7 +1693,7 @@ def controles_mouvement(c, balN):
 def run_controls(balN, balN1, bilan=None, resultat=None, tft=None, manual=None,
                  client=None, exo=None, sheets_raw=None, params=None, overrides=None,
                  mappings=None, notes=None, condenser=True, textes=None,
-                 tftn=None):
+                 tftn=None, pays=None):
     """Execute l'ensemble des familles et retourne la liste des anomalies.
 
     condenser=False renvoie le detail integral, sans regroupement : c'est ce que
@@ -1639,7 +1701,12 @@ def run_controls(balN, balN1, bilan=None, resultat=None, tft=None, manual=None,
     compte par compte meme quand la page en resume une partie."""
     p = dict(DEFAUTS)
     p.update(params or {})
+    if pays is not None:
+        p["pays"] = pays
     c = _Collecteur(p)
+    # Memoire des parametres explicitement surcharges pour ce dossier : un taux
+    # de TVA saisi a la main doit primer sur le silence du referentiel pays.
+    c.p_explicites = set(params or ())
 
     if SENS_PLAN_ERREUR:
         c.add("MAP-11", "MAP",

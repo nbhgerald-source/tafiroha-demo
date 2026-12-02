@@ -35,6 +35,52 @@ jinja_env = Environment(loader=FileSystemLoader(os.path.join(BASE_DIR, "template
 STATIC_DIR = os.path.join(BASE_DIR, "static_files")
 
 
+# ─── Etats OHADA ────────────────────────────────────────────────────────────
+#
+# Le referentiel comptable est harmonise par l'AUDCIF : bilan, compte de
+# resultat, TFT et notes annexes sont les memes dans les 17 Etats. La
+# fiscalite et la teledeclaration, elles, relevent de chaque Etat. Rattacher
+# un dossier a son pays permet de ne lui appliquer que ce qui le concerne.
+try:
+    with open(os.path.join(BASE_DIR, "pays_ohada.json"), encoding="utf-8") as _fh:
+        _REF_PAYS = json.load(_fh)
+except Exception:
+    _REF_PAYS = {"defaut": "CI", "pays": {}}
+
+PAYS_OHADA = _REF_PAYS.get("pays", {})
+PAYS_DEFAUT = _REF_PAYS.get("defaut", "CI")
+def _sans_accents(txt):
+    """Cle de tri : sans accents, pour que Benin precede Burkina Faso."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", txt or "")
+                   if unicodedata.category(c) != "Mn").lower()
+
+PAYS_CHOIX = sorted(((code, info.get("nom", code)) for code, info in PAYS_OHADA.items()),
+                    key=lambda x: _sans_accents(x[1]))
+
+
+def profil_pays(client):
+    """Profil de l'Etat dont releve un dossier, avec repli sur le defaut."""
+    code = PAYS_DEFAUT
+    if client is not None:
+        try:
+            code = (client["pays"] or PAYS_DEFAUT).strip().upper()
+        except (KeyError, IndexError, TypeError):
+            code = PAYS_DEFAUT
+    info = dict(PAYS_OHADA.get(code) or PAYS_OHADA.get(PAYS_DEFAUT) or {})
+    info["code"] = code if code in PAYS_OHADA else PAYS_DEFAUT
+    info.setdefault("nom", info["code"])
+    info.setdefault("identifiant", "NCC")
+    info.setdefault("identifiant_long", "Identifiant fiscal")
+    info.setdefault("teledeclaration", None)
+    return info
+
+
+def teledeclaration_disponible(client):
+    """L'application sait-elle produire un fichier de teledeclaration ici ?"""
+    return profil_pays(client).get("teledeclaration") == "xml_edi_ci"
+
+
 def render(name, **ctx):
     tpl = jinja_env.get_template(name)
     return tpl.render(**ctx)
@@ -4373,8 +4419,15 @@ def view_admin_toggle_user(req, conn, user, target_id):
     return redirect("/admin")
 
 
-def _revision_params(conn, client_id):
+def _revision_params(conn, client_id, client=None):
     p = dict(revision.DEFAUTS)
+    # Le taux normal de TVA est national : on part de celui de l'Etat du
+    # dossier. Une valeur saisie dans les parametres de revision du client
+    # reste prioritaire, elle est appliquee juste apres.
+    if client is not None:
+        profil = profil_pays(client)
+        p["pays"] = profil
+        p["taux_tva"] = profil.get("taux_tva")
     try:
         rows = conn.execute(
             "SELECT cle, valeur FROM revision_parametres "
@@ -4555,7 +4608,8 @@ def lancer_revision(conn, exercice_id, exo, client):
         manual=manual, textes=load_note_texte(conn, exercice_id) or {},
         client=client, exo=exo,
         sheets_raw=ce.SHEETS_RAW,
-        params=_revision_params(conn, client["id"] if client else None),
+        params=_revision_params(conn, client["id"] if client else None, client),
+        pays=profil_pays(client),
         overrides=_revision_overrides(conn, client["id"] if client else None),
         mappings=_revision_mappings(conn, client["id"] if client else None, exercice_id),
         notes=_notes_pour_revision(balN, balN1),
@@ -4654,7 +4708,8 @@ def _revision_detail_complet(conn, exercice_id, exo, client):
         manual=load_note3_manual(conn, exercice_id) or {},
         textes=load_note_texte(conn, exercice_id) or {},
         client=client, exo=exo, sheets_raw=ce.SHEETS_RAW,
-        params=_revision_params(conn, client["id"] if client else None),
+        params=_revision_params(conn, client["id"] if client else None, client),
+        pays=profil_pays(client),
         overrides=_revision_overrides(conn, client["id"] if client else None),
         mappings=_revision_mappings(conn, client["id"] if client else None, exercice_id),
         notes=_notes_pour_revision(balN, balN1),
@@ -5757,6 +5812,9 @@ def view_client_new(req, conn, user):
         ncc = req.form.get("ncc", "").strip()
         ntd = req.form.get("ntd", "").strip()
         adresse = req.form.get("adresse", "").strip()
+        pays = (req.form.get("pays", "") or PAYS_DEFAUT).strip().upper()
+        if pays not in PAYS_OHADA:
+            pays = PAYS_DEFAUT
         email = req.form.get("email", "").strip().lower()
         password = req.form.get("password", "").strip()
         if not raison or not email or not password:
@@ -5769,8 +5827,9 @@ def view_client_new(req, conn, user):
                 # created_by = id du gestionnaire, ou NULL si admin
                 created_by = user["id"] if user["role"] == "gestionnaire" else None
                 cur = conn.execute(
-                    "INSERT INTO clients (raison_sociale, ncc, ntd, adresse, created_by) VALUES (?,?,?,?,?)",
-                    (raison, ncc, ntd, adresse, created_by),
+                    "INSERT INTO clients (raison_sociale, ncc, ntd, adresse, pays, created_by) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (raison, ncc, ntd, adresse, pays, created_by),
                 )
                 client_id = cur.lastrowid
                 db.create_user(conn, email, password, "client", client_id)
@@ -5778,16 +5837,31 @@ def view_client_new(req, conn, user):
                 if user["role"] == "gestionnaire":
                     return redirect("/gestionnaire")
                 return redirect("/client/%d" % client_id)
-    return Response(render("client_new.html", user=user, error=error))
+    return Response(render("client_new.html", user=user, error=error,
+                           pays_choix=PAYS_CHOIX, pays_defaut=PAYS_DEFAUT))
 
 
 def view_client_dashboard(req, conn, user, client_id):
     client = conn.execute("SELECT * FROM clients WHERE id=?", (client_id,)).fetchone()
     if not client:
         return Response("Client introuvable", status="404 Not Found")
+    message = None
     # Accès : admin, gestionnaire créateur du client, ou client lui-même
     if not user_can_access_client(user, client, conn):
         return Response("Accès refusé", status="403 Forbidden")
+    # Changement d'Etat OHADA du dossier : le referentiel comptable ne bouge
+    # pas, mais l'identifiant fiscal, le taux de TVA par defaut et la
+    # disponibilite de la teledeclaration en dependent.
+    if req.method == "POST" and req.form.get("pays") is not None \
+            and user["role"] in ("admin", "gestionnaire"):
+        choix = (req.form.get("pays") or "").strip().upper()
+        if choix in PAYS_OHADA:
+            conn.execute("UPDATE clients SET pays=? WHERE id=?", (choix, client_id))
+            conn.commit()
+            client = conn.execute("SELECT * FROM clients WHERE id=?", (client_id,)).fetchone()
+            message = "Dossier rattache a : %s." % PAYS_OHADA[choix].get("nom", choix)
+        else:
+            message = "Etat inconnu : aucune modification."
     exercices = conn.execute(
         "SELECT * FROM exercices WHERE client_id=? ORDER BY annee DESC", (client_id,)
     ).fetchall()
@@ -5795,7 +5869,9 @@ def view_client_dashboard(req, conn, user, client_id):
     # l'un a l'autre : sans ce lien, il restait prisonnier du premier ouvert.
     plusieurs = user["role"] == "client" and len(user_client_ids(conn, user)) > 1
     return Response(render("client_dashboard.html", user=user, client=client,
-                           exercices=exercices, plusieurs_clients=plusieurs))
+                           exercices=exercices, plusieurs_clients=plusieurs,
+                           pays=profil_pays(client), pays_choix=PAYS_CHOIX,
+                           message=message))
 
 
 def _clients_visibles(conn, user, exclure=None):
@@ -6318,6 +6394,7 @@ def view_exercice(req, conn, user, exercice_id):
 
     return Response(render(
         "exercice_view.html", user=user, client=client, exo=exo, exo_duree_mois=exo_duree_mois,
+        pays=profil_pays(client), edi_dispo=teledeclaration_disponible(client),
         balN=balN, balN1=balN1, tftn=tftn, tftn1=tftn1, upload_msg=upload_msg,
         bilan_actif=bilan_actif, bilan_passif=bilan_passif, resultat_lines=resultat_lines,
         tft_lines=tft_lines,
@@ -7360,6 +7437,16 @@ def view_export_xml(req, conn, user, exercice_id):
     client = conn.execute("SELECT * FROM clients WHERE id=?", (exo["client_id"],)).fetchone()
     if not user_can_access_client(user, client, conn):
         return Response("Accès refusé", status="403 Forbidden")
+
+    # Le format XML EDI est celui du portail e-impôts de la DGI de Côte
+    # d'Ivoire. Le produire pour un dossier relevant d'un autre Etat OHADA
+    # n'aurait aucun destinataire : le référentiel comptable est commun, la
+    # télédéclaration ne l'est pas.
+    if not teledeclaration_disponible(client):
+        profil = profil_pays(client)
+        return Response(render(
+            "export_indisponible.html", user=user, client=client, exo=exo,
+            pays=profil), status="409 Conflict")
 
     # Garde-fou : un fichier XML produit sur une balance comportant une anomalie
     # bloquante sera rejeté par le portail DGI, ou pire, accepté avec des états

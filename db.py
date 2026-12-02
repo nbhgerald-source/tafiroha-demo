@@ -292,6 +292,20 @@ def _migrate_mapping_exercice(conn):
     conn.commit()
 
 
+def _migrate_client_pays(conn):
+    """Etat OHADA du client.
+
+    Le referentiel comptable est harmonise, la fiscalite et la
+    teledeclaration ne le sont pas : l'application doit savoir de quel Etat
+    releve un dossier pour ne pas lui appliquer des regles ivoiriennes.
+    Les dossiers existants sont rattaches a la Cote d'Ivoire, qui etait
+    l'hypothese implicite jusqu'ici."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(clients)")}
+    if "pays" not in cols:
+        conn.execute("ALTER TABLE clients ADD COLUMN pays TEXT NOT NULL DEFAULT 'CI'")
+    conn.commit()
+
+
 def _migrate_exercice_depose(conn):
     """Date de depot de la liasse.
 
@@ -361,6 +375,7 @@ def init_db():
     _migrate_revision(conn)
     _migrate_anomalies_resolues(conn)
     _migrate_mapping_exercice(conn)
+    _migrate_client_pays(conn)
     _migrate_exercice_depose(conn)
     _migrate_user_clients(conn)
     _migrate_pointage(conn)

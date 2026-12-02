@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:640px;margin:40px auto;">
+  <h2>Pas de télédéclaration pour cet Etat</h2>
+  <div style="background:#fff8e1;border-left:4px solid #f0ad4e;padding:12px 16px;border-radius:4px;line-height:1.6">
+    Le dossier <strong>{{ client['raison_sociale'] }}</strong> est rattaché à
+    <strong>{{ pays['nom'] }}</strong>. Le fichier XML EDI produit par l'application
+    est celui du portail <strong>e-impôts de la DGI de Côte d'Ivoire</strong> :
+    il n'a pas de destinataire dans cet Etat.
+  </div>
+  <p style="line-height:1.6;margin-top:1rem">
+    Le référentiel comptable SYSCOHADA révisé est commun aux 17 Etats parties :
+    le bilan, le compte de résultat, le tableau des flux de trésorerie, les notes
+    annexes et l'ensemble des contrôles de cohérence restent produits normalement.
+    Seule la télédéclaration relève de chaque administration fiscale.
+  </p>
+  <p style="line-height:1.6">Restent disponibles pour cet exercice :</p>
+  <ul style="line-height:1.8">
+    <li>la liasse complète au format Excel, à la mise en forme du modèle officiel ;</li>
+    <li>le rapport de révision ;</li>
+    <li>l'export du dossier complet, pour reprise sur un autre poste.</li>
+  </ul>
+  <div style="margin-top:1.4rem;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+    <a class="btn" href="/exercice/{{ exo['id'] }}">← Retour à l'exercice</a>
+    {% if user['role'] in ('admin', 'gestionnaire') %}
+    <a href="/client/{{ client['id'] }}">Changer l'Etat du dossier</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
