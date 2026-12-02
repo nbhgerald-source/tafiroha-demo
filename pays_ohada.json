@@ -3,37 +3,376 @@
     "Referentiel des 17 Etats parties au traite OHADA.",
     "Le referentiel comptable (plan de comptes, bilan, compte de resultat, TFT,",
     "notes annexes) est harmonise par l'AUDCIF : il est identique partout.",
-    "La fiscalite et la teledeclaration, elles, relevent de chaque Etat.",
-    "Ce fichier ne porte que ce qui est specifique a un pays.",
+    "La fiscalite, la protection sociale et la teledeclaration relevent de chaque",
+    "Etat. Ce fichier ne porte que ce qui est specifique a un pays.",
     "",
-    "ATTENTION : les taux changent a chaque loi de finances. Le champ",
-    "'verifie_le' indique la date a laquelle la valeur a ete constatee.",
-    "Verifiez-la avant de vous y fier pour un exercice recent.",
+    "ATTENTION : les taux changent a chaque loi de finances. Le champ 'verifie_le'",
+    "donne la date de la source, 'source' la source elle-meme et 'fiabilite' le",
+    "degre de confiance : 'verifie' (cabinet international ou organisme officiel),",
+    "'a_confirmer' (sources concordantes mais secondaires), 'non_verifie' (aucune",
+    "source fiable trouvee : la valeur est nulle, ne vous y fiez pas).",
     "",
-    "teledeclaration : format de fichier produit par l'application pour ce",
-    "pays. 'xml_edi_ci' est le format e-impots de la DGI de Cote d'Ivoire.",
-    "null signifie que l'application ne sait pas produire de fichier de",
-    "teledeclaration pour ce pays : la liasse Excel et le rapport de revision",
-    "restent disponibles."
+    "taux_tva : taux normal effectivement facture, centimes additionnels et",
+    "surtaxes comprises (Cameroun 19,25 %, Congo 18,9 %). null = inconnu : les",
+    "controles de taux implicite de TVA sont alors desactives (FIS-15).",
+    "",
+    "cotisations : taux globaux employeur et salarie, en pourcentage du brut, hors",
+    "AT/MP variable et hors charges patronales annexes, qui sont decrites dans",
+    "'autres_charges_patronales' et 'note'. 'plafond' est l'assiette mensuelle",
+    "plafonnee de la branche principale, en monnaie locale ; null = pas de plafond",
+    "ou plafond non unique (voir 'note').",
+    "",
+    "teledeclaration : format de fichier produit par l'application pour ce pays.",
+    "'xml_edi_ci' est le format e-impots de la DGI de Cote d'Ivoire. null signifie",
+    "que l'application ne sait pas produire de fichier de teledeclaration pour ce",
+    "pays : la liasse Excel et le rapport de revision restent disponibles."
   ],
   "defaut": "CI",
   "pays": {
-    "BJ": {"nom": "Bénin", "identifiant": "IFU", "identifiant_long": "Identifiant fiscal unique", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "BF": {"nom": "Burkina Faso", "identifiant": "IFU", "identifiant_long": "Identifiant financier unique", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "CM": {"nom": "Cameroun", "identifiant": "NIU", "identifiant_long": "Numéro d'identifiant unique", "taux_tva": 19.25, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "CF": {"nom": "République centrafricaine", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 19.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "KM": {"nom": "Comores", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": null, "monnaie": "KMF", "teledeclaration": null, "verifie_le": null},
-    "CG": {"nom": "Congo", "identifiant": "NIU", "identifiant_long": "Numéro d'identité unique", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "CI": {"nom": "Côte d'Ivoire", "identifiant": "NCC", "identifiant_long": "Numéro de compte contribuable", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": "xml_edi_ci", "verifie_le": "2026-11"},
-    "GA": {"nom": "Gabon", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "GN": {"nom": "Guinée", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "GNF", "teledeclaration": null, "verifie_le": null},
-    "GW": {"nom": "Guinée-Bissau", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": null, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "GQ": {"nom": "Guinée équatoriale", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 15.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "ML": {"nom": "Mali", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "NE": {"nom": "Niger", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 19.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "CD": {"nom": "République démocratique du Congo", "identifiant": "NIF", "identifiant_long": "Numéro d'impôt", "taux_tva": 16.0, "monnaie": "CDF", "teledeclaration": null, "verifie_le": null},
-    "SN": {"nom": "Sénégal", "identifiant": "NINEA", "identifiant_long": "Numéro d'identification nationale des entreprises et associations", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "TD": {"nom": "Tchad", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null},
-    "TG": {"nom": "Togo", "identifiant": "NIF", "identifiant_long": "Numéro d'identification fiscale", "taux_tva": 18.0, "monnaie": "FCFA", "teledeclaration": null, "verifie_le": null}
+    "BJ": {
+      "nom": "Bénin",
+      "identifiant": "IFU",
+      "identifiant_long": "Identifiant fiscal unique",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-12",
+      "source": "CLEISS 01/2024 (cotisations) ; sources secondaires (TVA)",
+      "fiabilite": "a_confirmer",
+      "cotisations": {
+        "employeur": 16.4,
+        "salarie": 3.6,
+        "plafond": null,
+        "autres_charges_patronales": "—",
+        "note": "Employeur : prestations familiales 9 % (dont 0,2 % maternité), AT/MP 1 à 4 %, vieillesse-invalidité-décès 6,4 %. Salarié : 6,4 %/3,6 % sur la vieillesse. Cotisations assises sur la totalité du brut, sans plafond."
+      }
+    },
+    "BF": {
+      "nom": "Burkina Faso",
+      "identifiant": "IFU",
+      "identifiant_long": "Identifiant financier unique",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-12",
+      "source": "CNSS Burkina (arrêté 2022-067) ; sources secondaires",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 16.0,
+        "salarie": 5.5,
+        "plafond": 800000.0,
+        "autres_charges_patronales": "—",
+        "note": "Employeur 16 % : pension 8,5 %, prestations familiales 6 %, risques professionnels 1,5 %. Salarié 5,5 % (pension). Plafond 800 000 FCFA/mois."
+      }
+    },
+    "CM": {
+      "nom": "Cameroun",
+      "identifiant": "NIU",
+      "identifiant_long": "Numéro d'identifiant unique",
+      "taux_tva": 19.25,
+      "taux_tva_reduits": [
+        10.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-08",
+      "source": "PwC WWTS 14/08/2026 ; LF 2026 (loi 2025/012 du 17/12/2025)",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 11.2,
+        "salarie": 4.2,
+        "plafond": 750000.0,
+        "autres_charges_patronales": "AT/MP 1,75 / 2,5 / 5 % selon le groupe de risque ; FNE 2,5 % (Fonds de financement du logement et de l'emploi)",
+        "note": "TVA 19,25 % = 17,5 % + 10 % de centimes additionnels communaux. Taux réduit de 10 % introduit par la LF 2026 (logement social). Plafond 750 000 FCFA/mois (9 M/an)."
+      }
+    },
+    "CF": {
+      "nom": "République centrafricaine",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 19.0,
+      "taux_tva_reduits": [],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-12",
+      "source": "Guides CEMAC (secondaires) — texte officiel non consulté",
+      "fiabilite": "a_confirmer",
+      "cotisations": {
+        "employeur": null,
+        "salarie": null,
+        "plafond": null,
+        "autres_charges_patronales": null,
+        "note": "Cotisations CNSS non vérifiées : à renseigner avant tout usage."
+      }
+    },
+    "KM": {
+      "nom": "Comores",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": null,
+      "taux_tva_reduits": [],
+      "monnaie": "KMF",
+      "teledeclaration": null,
+      "verifie_le": "2026-12",
+      "source": "Aucune source fiable trouvée",
+      "fiabilite": "non_verifie",
+      "cotisations": {
+        "employeur": null,
+        "salarie": null,
+        "plafond": null,
+        "autres_charges_patronales": null,
+        "note": "Taux de TVA non vérifié (10 % cité par des calculateurs en ligne seulement). Cotisations sociales non vérifiées."
+      }
+    },
+    "CG": {
+      "nom": "Congo",
+      "identifiant": "NIU",
+      "identifiant_long": "Numéro d'identité unique",
+      "taux_tva": 18.9,
+      "taux_tva_reduits": [
+        5.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-08",
+      "source": "PwC WWTS 07/08/2026",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 20.285,
+        "salarie": 4.0,
+        "plafond": null,
+        "autres_charges_patronales": "Taxe unique sur les rémunérations 7,5 % du brut (2,5 % pour les sociétés pétrolières)",
+        "note": "TVA 18 % + surtaxe de 5 % du montant de TVA, non déductible, soit 18,9 % facturés. Employeur : prestations familiales 10,035 % et AT 2,25 % (plafond 7,2 M/an), vieillesse 8 % (plafond 14,4 M/an). Part salariale vieillesse 4 % à confirmer."
+      }
+    },
+    "CI": {
+      "nom": "Côte d'Ivoire",
+      "identifiant": "NCC",
+      "identifiant_long": "Numéro de compte contribuable",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [
+        9.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": "xml_edi_ci",
+      "verifie_le": "2026-09",
+      "source": "PwC WWTS 09/09/2026 ; CLEISS 01/2025",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 13.45,
+        "salarie": 6.3,
+        "plafond": null,
+        "autres_charges_patronales": "AT/MP 2 à 5 % selon le secteur ; CMU 500 FCFA/mois employeur + 500 FCFA/mois salarié ; taxe patronale 2,8 % (local) et 12 % (expatrié)",
+        "note": "Employeur : prestations familiales 5 % + maternité 0,75 % (plafond 70 000 FCFA/mois), retraite 7,7 % (plafond 3 375 000 FCFA/mois). Salarié : retraite 6,3 % (même plafond)."
+      }
+    },
+    "GA": {
+      "nom": "Gabon",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [
+        10.0,
+        5.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-08",
+      "source": "PwC WWTS 06/08/2026",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 20.1,
+        "salarie": 5.0,
+        "plafond": 1500000.0,
+        "autres_charges_patronales": "Contribution spéciale de solidarité (CSS) 1 % du chiffre d'affaires, distincte de la TVA",
+        "note": "Employeur 20,1 % : CNSS 16 % (prestations familiales 8 %, AT 3 %, retraite 5 %, plafond 1,5 M FCFA/mois) + CNAMGS 4,1 % (plafond 2,5 M FCFA/mois). Part salariale d'environ 5 % (CNSS + CNAMGS) à confirmer."
+      }
+    },
+    "GN": {
+      "nom": "Guinée",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [],
+      "monnaie": "GNF",
+      "teledeclaration": null,
+      "verifie_le": "2026-12",
+      "source": "Arrêté 93/118 du 30/11/1993 ; guides 2026 (secondaires)",
+      "fiabilite": "a_confirmer",
+      "cotisations": {
+        "employeur": 18.0,
+        "salarie": 5.0,
+        "plafond": null,
+        "autres_charges_patronales": "—",
+        "note": "CNSS 23 % au total : 18 % employeur, 5 % salarié. Plafond mensuel divergent selon les sources (2 500 000 ou 5 000 000 GNF) : à confirmer auprès de la CNSS."
+      }
+    },
+    "GW": {
+      "nom": "Guinée-Bissau",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": null,
+      "taux_tva_reduits": [],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-12",
+      "source": "Aucune source fiable trouvée",
+      "fiabilite": "non_verifie",
+      "cotisations": {
+        "employeur": null,
+        "salarie": null,
+        "plafond": null,
+        "autres_charges_patronales": null,
+        "note": "La TVA a remplacé l'IGV récemment ; le taux normal n'a pu être confirmé (15 % ou 18 % selon les sources). Cotisations non vérifiées."
+      }
+    },
+    "GQ": {
+      "nom": "Guinée équatoriale",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 15.0,
+      "taux_tva_reduits": [
+        5.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2025-11",
+      "source": "PwC WWTS 21/11/2025",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 22.5,
+        "salarie": 5.0,
+        "plafond": null,
+        "autres_charges_patronales": "—",
+        "note": "Employeur : INSESO 21,5 % + Fonds de protection du travail 1 %. Salarié : INSESO 4,5 % + FPT 0,5 %."
+      }
+    },
+    "ML": {
+      "nom": "Mali",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2025-01",
+      "source": "CLEISS 01/2025",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 18.9,
+        "salarie": 6.66,
+        "plafond": null,
+        "autres_charges_patronales": "AT/MP 1 à 4 % selon le risque ; taxe ANPE 1 %",
+        "note": "Employeur de 18,9 à 21,9 % : prestations familiales 8 %, AMO 3,5 %, AT 1 à 4 %, vieillesse-invalidité 5,4 %, ANPE 1 %. Salarié 6,66 % : AMO 3,06 % + vieillesse 3,6 %. Cotisations sur la totalité du salaire."
+      }
+    },
+    "NE": {
+      "nom": "Niger",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 19.0,
+      "taux_tva_reduits": [
+        10.0,
+        5.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2024-01",
+      "source": "CLEISS 01/2024 (cotisations) ; sources secondaires (TVA)",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 17.4,
+        "salarie": 5.25,
+        "plafond": 500000.0,
+        "autres_charges_patronales": "Taxe ANPE 1 % (comprise dans les 17,40 %)",
+        "note": "Employeur 17,40 % : vieillesse 6,25 %, prestations familiales et maternité 8,40 %, AT/MP 1,75 %, ANPE 1 %. Salarié 5,25 %. Plafond 500 000 FCFA/mois. Taux réduits de TVA (10 % et 5 %) à confirmer."
+      }
+    },
+    "CD": {
+      "nom": "République démocratique du Congo",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'impôt",
+      "taux_tva": 16.0,
+      "taux_tva_reduits": [
+        1.0
+      ],
+      "monnaie": "CDF",
+      "teledeclaration": null,
+      "verifie_le": "2026-04",
+      "source": "PwC WWTS 21/04/2026",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 13.0,
+        "salarie": 5.0,
+        "plafond": null,
+        "autres_charges_patronales": "INPP 1 à 3 % selon l'effectif ; ONEM 0,2 %",
+        "note": "INSS : 13 % employeur, 5 % salarié. Taux réduit de TVA de 1 % (biens essentiels) et 5 % sur les billets d'avion intérieurs. Impôt exceptionnel sur les rémunérations des expatriés 25 % (10 % pour les sociétés minières)."
+      }
+    },
+    "SN": {
+      "nom": "Sénégal",
+      "identifiant": "NINEA",
+      "identifiant_long": "Numéro d'identification nationale des entreprises et associations",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [
+        10.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-04",
+      "source": "Deloitte Senegal Highlights 2026 (avril 2026)",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 15.4,
+        "salarie": 5.6,
+        "plafond": null,
+        "autres_charges_patronales": "AT/MP 1 à 5 % selon l'activité ; taxe sur les salaires 3 % du brut imposable",
+        "note": "Prestations familiales 7 % et AT/MP 1 à 5 % à la charge de l'employeur, plafond 63 000 FCFA/mois (756 000 FCFA/an). Retraite IPRES régime général 14 % réparti 60 % employeur / 40 % salarié, plafond 4 968 000 FCFA/an ; régime cadres 6 %, plafond 14 904 000 FCFA/an, cumulable avec le régime général. Taux réduit de TVA de 10 % sur l'hébergement touristique agréé."
+      }
+    },
+    "TD": {
+      "nom": "Tchad",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [
+        9.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2024-08",
+      "source": "PwC WWTS 12/08/2024",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 16.5,
+        "salarie": 3.5,
+        "plafond": 500000.0,
+        "autres_charges_patronales": "Taxe patronale 7,5 % des salaires des permanents ; FONAP 1,2 %",
+        "note": "Employeur 16,5 % plafonné à 82 500 FCFA de cotisation par mois ; salarié 3,5 % plafonné à 17 500 FCFA par mois (soit une assiette plafond de 500 000 FCFA)."
+      }
+    },
+    "TG": {
+      "nom": "Togo",
+      "identifiant": "NIF",
+      "identifiant_long": "Numéro d'identification fiscale",
+      "taux_tva": 18.0,
+      "taux_tva_reduits": [
+        10.0
+      ],
+      "monnaie": "FCFA",
+      "teledeclaration": null,
+      "verifie_le": "2026-02",
+      "source": "PwC Togo Tax Facts and Figures, février 2026",
+      "fiabilite": "verifie",
+      "cotisations": {
+        "employeur": 17.5,
+        "salarie": 4.0,
+        "plafond": null,
+        "autres_charges_patronales": "—",
+        "note": "Total 21,5 % : employeur 17,5 % (prestations familiales 3 %, risques professionnels 2 %, retraite 12,5 %), salarié 4 % (retraite). Taux réduit de TVA de 10 % sur l'hôtellerie, la restauration et les voyagistes agréés."
+      }
+    }
   }
 }

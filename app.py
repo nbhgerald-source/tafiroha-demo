@@ -4420,27 +4420,36 @@ def view_admin_toggle_user(req, conn, user, target_id):
 
 
 def _revision_params(conn, client_id, client=None):
+    """Parametres de revision, par ordre de priorite croissante : defauts du
+    module, parametres generaux du cabinet, profil de l'Etat du dossier,
+    parametres propres au client.
+
+    Le taux normal de TVA est national : le profil pays doit primer sur le
+    parametre general du cabinet, calibre sur un seul pays, mais ceder devant
+    une valeur saisie expressement pour ce dossier."""
     p = dict(revision.DEFAUTS)
-    # Le taux normal de TVA est national : on part de celui de l'Etat du
-    # dossier. Une valeur saisie dans les parametres de revision du client
-    # reste prioritaire, elle est appliquee juste apres.
+    generaux, propres = [], []
+    try:
+        for r in conn.execute(
+                "SELECT client_id, cle, valeur FROM revision_parametres "
+                "WHERE client_id IS NULL OR client_id=?", (client_id,)).fetchall():
+            (generaux if r["client_id"] is None else propres).append((r["cle"], r["valeur"]))
+    except Exception:
+        pass
+
+    def appliquer(lot):
+        for cle, valeur in lot:
+            try:
+                p[cle] = float(valeur)
+            except (TypeError, ValueError):
+                p[cle] = valeur
+
+    appliquer(generaux)
     if client is not None:
         profil = profil_pays(client)
         p["pays"] = profil
         p["taux_tva"] = profil.get("taux_tva")
-    try:
-        rows = conn.execute(
-            "SELECT cle, valeur FROM revision_parametres "
-            "WHERE client_id IS NULL OR client_id=? ORDER BY client_id IS NULL DESC",
-            (client_id,),
-        ).fetchall()
-        for r in rows:
-            try:
-                p[r["cle"]] = float(r["valeur"])
-            except (TypeError, ValueError):
-                p[r["cle"]] = r["valeur"]
-    except Exception:
-        pass
+    appliquer(propres)
     return p
 
 
