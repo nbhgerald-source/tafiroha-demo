@@ -722,7 +722,8 @@ def controles_fis(c, balN, resultat):
     # vient le taux de reference et a quelle date il a ete constate.
     surcharge = "taux_tva" in (getattr(c, "p_explicites", None) or ())
     if taux_attendu is not None and not surcharge \
-            and pays["fiabilite"] != "verifie" and (tva_col > 0 or tva_rec > 0):
+            and pays["fiabilite"] not in ("verifie", "saisi") \
+            and (tva_col > 0 or tva_rec > 0):
         c.add("FIS-16", "FIS",
               "Taux normal de TVA de %s %% retenu pour %s : cette valeur n'est pas "
               "garantie (source : %s%s). Confirmez-la aupres de l'administration "

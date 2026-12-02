@@ -96,7 +96,83 @@ FIABILITE = {
     "non_verifie": ("Non vérifié", "#a93226", "#fdedec",
                     "Aucune source fiable trouvée : la valeur est absente du "
                     "référentiel. Les contrôles qui en dépendent sont désactivés."),
+    "saisi": ("Saisi par le cabinet", "#1a5276", "#eaf2f8",
+              "Valeur renseignée par le cabinet, qui prime sur le référentiel "
+              "livré et s'applique à tous les dossiers de cet Etat."),
 }
+
+
+# Champs du referentiel pays que le cabinet peut renseigner lui-meme, avec
+# leur intitule a l'ecran et leur nature.
+CHAMPS_PAYS = (
+    ("taux_tva", "TVA — taux normal", "%", "Taux normal effectivement facturé, "
+     "centimes additionnels et surtaxes compris."),
+    ("cotisation_employeur", "Cotisations — part employeur", "%",
+     "Taux global hors AT/MP variable et hors charges patronales annexes."),
+    ("cotisation_salarie", "Cotisations — part salarié", "%", "Taux global."),
+    ("plafond_cotisation", "Plafond mensuel de cotisation", "monnaie",
+     "Assiette mensuelle plafonnée de la branche principale. Laissez vide s'il "
+     "n'y a pas de plafond."),
+)
+
+
+def parametres_pays(conn, code):
+    """Valeurs saisies par le cabinet pour un Etat, si elles existent."""
+    out = {}
+    try:
+        for r in conn.execute(
+                "SELECT cle, valeur, source, maj_le FROM pays_parametres WHERE pays=?",
+                (code,)).fetchall():
+            out[r["cle"]] = {"valeur": r["valeur"], "source": r["source"],
+                             "maj_le": r["maj_le"]}
+    except Exception:
+        pass
+    return out
+
+
+def profil_pays_complet(conn, client):
+    """Profil de l'Etat du dossier, enrichi des valeurs saisies par le cabinet.
+
+    Une valeur saisie prime sur le referentiel livre : le cabinet connait sa
+    pratique mieux que nous, et c'est le seul moyen de faire fonctionner les
+    controles dans les Etats que le referentiel ne couvre pas."""
+    profil = profil_pays(client)
+    saisis = parametres_pays(conn, profil["code"])
+    profil["saisis"] = saisis
+    profil["fiabilite_referentiel"] = profil.get("fiabilite") or "non_verifie"
+    if not saisis:
+        return profil
+    cot = dict(profil.get("cotisations") or {})
+    for cle, info in saisis.items():
+        try:
+            valeur = float(str(info["valeur"]).replace(",", ".")) \
+                if str(info["valeur"] or "").strip() != "" else None
+        except (TypeError, ValueError):
+            continue
+        if cle == "taux_tva":
+            profil["taux_tva"] = valeur
+        elif cle == "cotisation_employeur":
+            cot["employeur"] = valeur
+        elif cle == "cotisation_salarie":
+            cot["salarie"] = valeur
+        elif cle == "plafond_cotisation":
+            cot["plafond"] = valeur
+    profil["cotisations"] = cot
+    profil["fiabilite"] = "saisi"
+    sources = sorted({(i.get("source") or "").strip() for i in saisis.values()} - {""})
+    dates = sorted({(i.get("maj_le") or "")[:7] for i in saisis.values()} - {""})
+    profil["source"] = ("Saisi par le cabinet"
+                        + (" — " + " ; ".join(sources) if sources else ""))
+    profil["verifie_le"] = dates[-1] if dates else ""
+    return profil
+
+
+def _source_saisie(profil):
+    """Source commune aux valeurs saisies, pour preremplir le formulaire."""
+    for info in (profil.get("saisis") or {}).values():
+        if (info.get("source") or "").strip():
+            return info["source"]
+    return ""
 
 
 def fiabilite_profil(profil):
@@ -4492,7 +4568,7 @@ def _revision_params(conn, client_id, client=None):
 
     appliquer(generaux)
     if client is not None:
-        profil = profil_pays(client)
+        profil = profil_pays_complet(conn, client)
         p["pays"] = profil
         p["taux_tva"] = profil.get("taux_tva")
     appliquer(propres)
@@ -5908,6 +5984,60 @@ def view_client_dashboard(req, conn, user, client_id):
     # Accès : admin, gestionnaire créateur du client, ou client lui-même
     if not user_can_access_client(user, client, conn):
         return Response("Accès refusé", status="403 Forbidden")
+    # Taux fiscaux et sociaux saisis par le cabinet pour l'Etat du dossier.
+    # Ils valent pour tous les dossiers de cet Etat : un taux de TVA est un
+    # fait national. Un champ laisse vide efface la saisie et rend la main au
+    # referentiel livre.
+    if req.method == "POST" and req.form.get("enregistrer_taux") is not None \
+            and user["role"] in ("admin", "gestionnaire"):
+        code = (req.form.get("code_pays") or "").strip().upper()
+        if code not in PAYS_OHADA:
+            message = "Etat inconnu : aucune modification."
+        else:
+            source = (req.form.get("source_taux") or "").strip()[:300]
+            enregistres, effaces, refuses = 0, 0, []
+            for cle, libelle, nature, _aide in CHAMPS_PAYS:
+                brut = (req.form.get(cle) or "").strip().replace(" ", "").replace(",", ".")
+                if brut == "":
+                    cur = conn.execute(
+                        "DELETE FROM pays_parametres WHERE pays=? AND cle=?", (code, cle))
+                    effaces += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                    continue
+                try:
+                    valeur = float(brut)
+                except ValueError:
+                    refuses.append(libelle)
+                    continue
+                if valeur < 0 or (nature == "%" and valeur > 100):
+                    refuses.append(libelle)
+                    continue
+                conn.execute(
+                    "INSERT INTO pays_parametres (pays, cle, valeur, source, maj_le, maj_par) "
+                    "VALUES (?,?,?,?,datetime('now'),?) "
+                    "ON CONFLICT(pays, cle) DO UPDATE SET valeur=excluded.valeur, "
+                    "source=excluded.source, maj_le=excluded.maj_le, maj_par=excluded.maj_par",
+                    (code, cle, "%g" % valeur, source, user["id"]))
+                enregistres += 1
+            conn.commit()
+            bouts = []
+            if enregistres:
+                bouts.append("%d valeur%s enregistree%s"
+                             % (enregistres, "s" if enregistres > 1 else "",
+                                "s" if enregistres > 1 else ""))
+            if effaces:
+                bouts.append("%d effacee%s (retour au referentiel)"
+                             % (effaces, "s" if effaces > 1 else ""))
+            if refuses:
+                bouts.append("ignoree%s car illisible%s : %s"
+                             % ("s" if len(refuses) > 1 else "",
+                                "s" if len(refuses) > 1 else "", ", ".join(refuses)))
+            if bouts:
+                phrase = " ; ".join(bouts)
+                message = "%s%s pour %s." % (phrase[:1].upper(), phrase[1:],
+                                             PAYS_OHADA[code].get("nom", code))
+            else:
+                message = "Aucune modification."
+
     # Changement d'Etat OHADA du dossier : le referentiel comptable ne bouge
     # pas, mais l'identifiant fiscal, le taux de TVA par defaut et la
     # disponibilite de la teledeclaration en dependent.
@@ -5927,7 +6057,7 @@ def view_client_dashboard(req, conn, user, client_id):
     # Un utilisateur rattache a plusieurs dossiers doit pouvoir passer de
     # l'un a l'autre : sans ce lien, il restait prisonnier du premier ouvert.
     plusieurs = user["role"] == "client" and len(user_client_ids(conn, user)) > 1
-    profil = profil_pays(client)
+    profil = profil_pays_complet(conn, client)
     # Taux effectivement retenu par les controles : il peut venir du referentiel
     # pays ou d'une surcharge saisie pour ce dossier. Afficher les deux evite de
     # chercher pourquoi un controle compare a un taux inattendu.
@@ -5936,6 +6066,9 @@ def view_client_dashboard(req, conn, user, client_id):
                            exercices=exercices, plusieurs_clients=plusieurs,
                            pays=profil, pays_choix=PAYS_CHOIX,
                            fiabilite=fiabilite_profil(profil),
+                           champs_pays=CHAMPS_PAYS,
+                           saisis=profil.get("saisis") or {},
+                           source_saisie=_source_saisie(profil),
                            taux_retenu=taux_retenu,
                            taux_surcharge=(taux_retenu is not None
                                            and taux_retenu != profil.get("taux_tva")),
@@ -6462,7 +6595,7 @@ def view_exercice(req, conn, user, exercice_id):
 
     return Response(render(
         "exercice_view.html", user=user, client=client, exo=exo, exo_duree_mois=exo_duree_mois,
-        pays=profil_pays(client), edi_dispo=teledeclaration_disponible(client),
+        pays=profil_pays_complet(conn, client), edi_dispo=teledeclaration_disponible(client),
         balN=balN, balN1=balN1, tftn=tftn, tftn1=tftn1, upload_msg=upload_msg,
         bilan_actif=bilan_actif, bilan_passif=bilan_passif, resultat_lines=resultat_lines,
         tft_lines=tft_lines,
@@ -7511,7 +7644,7 @@ def view_export_xml(req, conn, user, exercice_id):
     # n'aurait aucun destinataire : le référentiel comptable est commun, la
     # télédéclaration ne l'est pas.
     if not teledeclaration_disponible(client):
-        profil = profil_pays(client)
+        profil = profil_pays_complet(conn, client)
         return Response(render(
             "export_indisponible.html", user=user, client=client, exo=exo,
             pays=profil), status="409 Conflict")

@@ -70,7 +70,9 @@
           implicite de TVA (FIS-01 et FIS-14) sont désactivés pour ce dossier</span>
         {% else %}{{ taux_retenu|taux }} %
           {% if taux_surcharge %}<span class="muted">(saisi dans les paramètres de
-            révision du dossier, il prime sur le référentiel)</span>
+            révision de ce dossier, il prime sur le taux de l'Etat)</span>
+          {% elif fiabilite['cle'] == 'saisi' %}<span class="muted">(saisi par le cabinet
+            pour {{ pays['nom'] }})</span>
           {% else %}<span class="muted">(référentiel de l'Etat)</span>{% endif %}
         {% endif %}
       </td>
@@ -95,7 +97,8 @@
     <tr><th>Autres charges patronales</th>
       <td class="muted">{{ pays['cotisations']['autres_charges_patronales'] }}</td></tr>
     {% endif %}
-    {% if pays['cotisations'] and pays['cotisations']['note'] %}
+    {% if pays['cotisations'] and pays['cotisations']['note']
+          and pays.get('fiabilite_referentiel') != 'non_verifie' %}
     <tr><th>Détail</th><td class="muted">{{ pays['cotisations']['note'] }}</td></tr>
     {% endif %}
     <tr><th>Source</th>
@@ -103,6 +106,49 @@
         and fiabilite['cle'] != 'non_verifie' %}
         · constatée en {{ pays['verifie_le']|periode }}{% endif %}</td></tr>
   </table>
+  <details style="margin-top:14px;"{% if fiabilite['cle'] in ('non_verifie', 'a_confirmer') %} open{% endif %}>
+    <summary style="cursor:pointer;font-weight:600;">
+      Renseigner ou corriger les taux de {{ pays['nom'] }}
+    </summary>
+    <p class="muted" style="margin:8px 0 12px;line-height:1.55;">
+      Ces valeurs valent pour <strong>tous les dossiers rattachés à {{ pays['nom'] }}</strong> :
+      un taux de TVA ou de cotisation est un fait national, pas une particularité de dossier.
+      Elles priment sur le référentiel livré avec l'application. Laissez un champ vide pour
+      revenir au référentiel. Pour un taux propre à un seul dossier, utilisez les paramètres
+      de révision de ce dossier.
+    </p>
+    <form method="post">
+      <input type="hidden" name="enregistrer_taux" value="1">
+      <input type="hidden" name="code_pays" value="{{ pays['code'] }}">
+      <table>
+        {% for cle, libelle, nature, aide in champs_pays %}
+        <tr>
+          <th style="width:34%;vertical-align:top;padding-top:14px;">{{ libelle }}</th>
+          <td>
+            <input name="{{ cle }}" style="max-width:170px;"
+                   value="{{ saisis[cle]['valeur'] if cle in saisis else '' }}"
+                   placeholder="{% if nature == '%' %}ex. 19,25{% else %}ex. 750000{% endif %}">
+            <span class="muted">{% if nature == '%' %}%{% else %}{{ pays['monnaie'] }}/mois{% endif %}</span>
+            <div class="muted" style="font-size:12px;margin:2px 0 8px;">{{ aide }}</div>
+          </td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <th style="vertical-align:top;padding-top:14px;">Source</th>
+          <td>
+            <input name="source_taux" value="{{ source_saisie }}" style="max-width:100%;"
+                   placeholder="ex. Loi de finances 2026, article 12 — DGI">
+            <div class="muted" style="font-size:12px;margin:2px 0 8px;">
+              Notez le texte et sa date : c'est ce qui justifiera le taux si un contrôle
+              est contesté.
+            </div>
+          </td>
+        </tr>
+      </table>
+      <button class="btn" type="submit">Enregistrer les taux de {{ pays['nom'] }}</button>
+    </form>
+  </details>
+
   <p style="margin-top:10px;padding:10px 14px;border-radius:4px;line-height:1.55;
             font-size:13px;color:{{ fiabilite['couleur'] }};background:{{ fiabilite['fond'] }};
             border-left:4px solid {{ fiabilite['couleur'] }};">

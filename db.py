@@ -306,6 +306,28 @@ def _migrate_client_pays(conn):
     conn.commit()
 
 
+def _migrate_pays_parametres(conn):
+    """Taux fiscaux et sociaux saisis par le cabinet pour un Etat OHADA.
+
+    Le referentiel livre avec l'application ne couvre pas tout : pour quelques
+    Etats, aucune source fiable n'a pu etre etablie. Plutot que d'inventer un
+    taux, l'application laisse le cabinet le renseigner lui-meme. La valeur
+    vaut pour tous les dossiers de cet Etat, puisqu'un taux de TVA est un fait
+    national et non une particularite de dossier. La source saisie est
+    conservee : c'est elle qui justifiera le taux en cas de contestation."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS pays_parametres (
+            pays    TEXT NOT NULL,
+            cle     TEXT NOT NULL,
+            valeur  TEXT,
+            source  TEXT,
+            maj_le  TEXT,
+            maj_par INTEGER,
+            PRIMARY KEY (pays, cle)
+        )""")
+    conn.commit()
+
+
 def _migrate_exercice_depose(conn):
     """Date de depot de la liasse.
 
@@ -376,6 +398,7 @@ def init_db():
     _migrate_anomalies_resolues(conn)
     _migrate_mapping_exercice(conn)
     _migrate_client_pays(conn)
+    _migrate_pays_parametres(conn)
     _migrate_exercice_depose(conn)
     _migrate_user_clients(conn)
     _migrate_pointage(conn)
