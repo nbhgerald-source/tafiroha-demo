@@ -1010,7 +1010,7 @@ def _esc(s) -> str:
 # ── Génération XML principale ────────────────────────────────────────────────
 
 def generate_xml(conn, exercice_id: int, client: dict, exo: dict, periode: str = "N",
-                 caches_python=None) -> bytes:
+                 caches_python=None, feuilles_exclues=None) -> bytes:
     """
     Génère le XML EDI (bytes UTF-8) pour l'exercice donné.
 
@@ -1020,6 +1020,12 @@ def generate_xml(conn, exercice_id: int, client: dict, exo: dict, periode: str =
         client       : dict avec au moins 'ncc' et 'raison_sociale'
         exo          : dict avec au moins 'annee'
         periode      : période comptable principale ("N" par défaut)
+        feuilles_exclues : noms d'onglets a ne pas exporter du tout. Ce sont
+                       les notes et fiches que le collaborateur a decochees
+                       dans le SOMMAIRE : les declarer non applicables puis
+                       les envoyer quand meme, fut-ce a zero, contredit la
+                       declaration. Un champ absent du fichier est traite
+                       comme non servi par e-impots.
 
     Retourne les octets du fichier XML prêt à être envoyé/enregistré.
     """
@@ -1151,8 +1157,12 @@ def generate_xml(conn, exercice_id: int, client: dict, exo: dict, periode: str =
     fiches_fixes, fiches_vars = _fiches_identification(client, exo, ntexte, note3)
 
     # --- champsTableauxFixes ---
+    exclues = {str(f).strip().upper() for f in (feuilles_exclues or ())}
+
     out.append("  <champsTableauxFixes>")
     for c in _CHAMPS_FIXES:
+        if c["onglet"].strip().upper() in exclues:
+            continue
         if c["code_champ"] in fiches_fixes:
             v, is_text = fiches_fixes[c["code_champ"]]
         else:
@@ -1180,6 +1190,8 @@ def generate_xml(conn, exercice_id: int, client: dict, exo: dict, periode: str =
         cols_by_tab[c["code_tableau"]].append(c)
 
     for code_tab, cols in cols_by_tab.items():
+        if cols[0]["onglet"].strip().upper() in exclues:
+            continue
         tab_info    = _TABLEAUX.get(code_tab, {})
         premiere_row = tab_info.get("premiere_row", cols[0]["premiere_row"])
         derniere_str = tab_info.get("derniere", cols[0].get("derniere", ""))

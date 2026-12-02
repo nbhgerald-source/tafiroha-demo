@@ -383,6 +383,13 @@
     <a href="/exercice/{{ exo['id'] }}/export.xlsx" class="btn no-print" style="margin-left:8px">Exporter en Excel</a>
     {% if edi_dispo %}
     <a href="/exercice/{{ exo['id'] }}/export.xml" class="btn no-print" style="margin-left:8px">Exporter XML EDI</a>
+    {% if xml_exclus %}
+    <span class="muted no-print" style="display:block;margin-top:8px;font-size:13px;">
+      Exclues du fichier XML car décochées dans le sommaire
+      ({{ xml_exclus|length }}) : {{ xml_exclus|join(', ') }}.
+      Recochez-les dans le sommaire pour les faire partir.
+    </span>
+    {% endif %}
     {% else %}
     <span class="muted no-print" style="margin-left:8px;font-size:13px;">
       Dossier {{ pays['nom'] }} : pas de format de télédéclaration national.

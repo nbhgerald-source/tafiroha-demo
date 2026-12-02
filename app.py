@@ -362,6 +362,39 @@ def load_sommaire_selection(conn, exercice_id):
     return {key: sel.get(key, True) for key, _label, _cid in SOMMAIRE_SHEETS}
 
 
+# Correspondance entre une ligne du SOMMAIRE et le ou les onglets portes par
+# le fichier XML. Seul le bilan differe : le SOMMAIRE le coche en deux lignes,
+# le XML le porte en deux onglets distincts.
+SOMMAIRE_ONGLETS_XML = {
+    "BILAN ACTIF": ("ACTIF",),
+    "BILAN PASSIF": ("PASSIF",),
+}
+
+# Feuilles que l'on n'exclut jamais, meme decochees : sans elles la
+# declaration n'existe pas, et e-impots rejetterait le depot. Un collaborateur
+# qui les decoche voulait alleger l'affichage, pas amputer sa liasse.
+FEUILLES_XML_OBLIGATOIRES = {"ACTIF", "PASSIF", "RESULTAT", "TFT",
+                             "FICHE R1", "FICHE R2", "FICHE R3"}
+
+
+def feuilles_hors_xml(conn, exercice_id):
+    """Onglets a exclure du fichier XML et libelles correspondants.
+
+    Une note decochee dans le SOMMAIRE est declaree non applicable : la faire
+    partir quand meme, fut-ce a zero, contredit cette declaration."""
+    sel = load_sommaire_selection(conn, exercice_id)
+    onglets, libelles = set(), []
+    for key, label, _cid in SOMMAIRE_SHEETS:
+        if sel.get(key, True):
+            continue
+        cibles = [o for o in SOMMAIRE_ONGLETS_XML.get(key, (key,))
+                  if o not in FEUILLES_XML_OBLIGATOIRES]
+        if cibles:
+            onglets.update(cibles)
+            libelles.append(label)
+    return sorted(onglets), libelles
+
+
 def save_sommaire_selection(conn, exercice_id, checked_sheets):
     checked = set(checked_sheets)
     for key, _label, _cid in SOMMAIRE_SHEETS:
@@ -6631,6 +6664,7 @@ def view_exercice(req, conn, user, exercice_id):
         comp_charges=comp_charges,
         notes_dgi_ins_recap=notes_dgi_ins_recap,
         sommaire_sel=sommaire_sel, sommaire_sheets=SOMMAIRE_SHEETS,
+        xml_exclus=feuilles_hors_xml(conn, exercice_id)[1],
         hidden_card_ids=hidden_card_ids, fiche_r4_rows=fiche_r4_rows,
         garde=garde, garde_documents=GARDE_DOCUMENTS,
         sommaire_info=sommaire_info, sommaire_champs=SOMMAIRE_CHAMPS,
@@ -7674,8 +7708,11 @@ def view_export_xml(req, conn, user, exercice_id):
     tft = ce.compute_sheet("TFT", balN, balN1, tftn, tftn1) if balN else {}
     caches = caches_feuilles_python(balN, balN1, tftn, tftn1, manual, bilan, resultat, tft)
 
+    # Les notes et fiches decochees dans le SOMMAIRE ne partent pas : elles
+    # ont ete declarees non applicables.
+    exclues, _libelles = feuilles_hors_xml(conn, exercice_id)
     xml_bytes = xe.generate_xml(conn, exercice_id, dict(client), dict(exo),
-                                caches_python=caches)
+                                caches_python=caches, feuilles_exclues=exclues)
     filename  = xe.xml_filename(dict(client), dict(exo))
     return Response(
         xml_bytes,
