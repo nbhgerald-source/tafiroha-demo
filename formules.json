@@ -1,0 +1,55 @@
+{
+  "_lisez_moi": [
+    "Formules commerciales de TAFIROHA et nombre de dossiers clients autorise.",
+    "",
+    "max_dossiers : null = illimite. La valeur portee par la licence (ou par le",
+    "compte gestionnaire en ligne) prime sur celle-ci : c'est elle qui permet de",
+    "vendre un nombre de dossiers a la carte sans creer une formule par client.",
+    "",
+    "periodicite : 'annuelle' = le plafond se recompte a chaque exercice",
+    "comptable (20 liasses par an) ; 'totale' = plafond sur la duree de vie de la",
+    "licence (le dossier de demonstration, les dossiers payes a l'unite).",
+    "",
+    "consomme : un dossier client ne consomme une place qu'a partir du moment ou",
+    "il porte au moins un exercice. Un dossier cree puis laisse vide ne compte",
+    "pas : un essai ne doit pas etre facture.",
+    "",
+    "Grille au 2026-07 (argumentaire Cote d'Ivoire). Les prix ne sont la que",
+    "pour le message propose a l'utilisateur quand il atteint son plafond."
+  ],
+  "defaut": "cabinet_illimite",
+  "formules": {
+    "decouverte": {
+      "nom": "Découverte",
+      "max_dossiers": 1,
+      "periodicite": "totale",
+      "prix": "gratuit",
+      "suivante": "a_la_carte",
+      "argument": "un dossier complet offert, pour juger sur pièces"
+    },
+    "a_la_carte": {
+      "nom": "À la carte",
+      "max_dossiers": null,
+      "periodicite": "totale",
+      "prix": "75 000 FCFA par dossier",
+      "suivante": "cabinet_standard",
+      "argument": "facturation au dossier ; le plafond est le nombre de dossiers réglés, porté par la licence elle-même"
+    },
+    "cabinet_standard": {
+      "nom": "Cabinet Standard",
+      "max_dossiers": 20,
+      "periodicite": "annuelle",
+      "prix": "600 000 FCFA par an",
+      "suivante": "cabinet_illimite",
+      "argument": "20 dossiers par an, accès en ligne et hors connexion"
+    },
+    "cabinet_illimite": {
+      "nom": "Cabinet Illimité",
+      "max_dossiers": null,
+      "periodicite": "annuelle",
+      "prix": "1 500 000 FCFA par an",
+      "suivante": null,
+      "argument": "dossiers illimités, multi-utilisateurs, mises à jour réglementaires et support prioritaire"
+    }
+  }
+}

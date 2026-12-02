@@ -28,6 +28,7 @@ import db
 import calc_engine as ce
 import xml_engine as xe
 import revision
+import quotas
 import dossier
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -181,6 +182,43 @@ def fiabilite_profil(profil):
     libelle, couleur, fond, explication = FIABILITE.get(cle, FIABILITE["non_verifie"])
     return {"cle": cle, "libelle": libelle, "couleur": couleur, "fond": fond,
             "explication": explication}
+
+
+# ─── Quota de dossiers par gestionnaire ─────────────────────────────────────
+# En ligne il n'y a pas de licence : c'est le cabinet qui alloue un nombre de
+# dossiers a chaque collaborateur. L'admin du cabinet n'est jamais plafonne.
+
+def quota_utilisateur(user):
+    """Formule et plafond du compte, ou plafond None (illimite)."""
+    code = None
+    plafond = None
+    try:
+        code = user["formule"]
+        plafond = user["max_dossiers"]
+    except (KeyError, IndexError, TypeError):
+        pass
+    info = quotas.formule(code) if code else {}
+    if plafond is None and code:
+        plafond = info.get("max_dossiers")
+    if user["role"] != "gestionnaire":
+        plafond = None
+    return {
+        "code": code,
+        "nom": info.get("nom") or "allouée par le cabinet",
+        "plafond": plafond,
+        "periodicite": info.get("periodicite", "annuelle"),
+        "suivante_nom": quotas.formule(info.get("suivante")).get("nom"),
+        "suivante_prix": quotas.formule(info.get("suivante")).get("prix"),
+        "suivante_argument": quotas.formule(info.get("suivante")).get("argument"),
+    }
+
+
+def etat_quota_utilisateur(conn, user, annee=None):
+    f = quota_utilisateur(user)
+    utilises, plafond, ref, _ids = quotas.etat_quota(
+        conn, f["plafond"], f["periodicite"], annee,
+        gestionnaire_id=user["id"], colonne_proprietaire="created_by")
+    return f, utilises, plafond, ref
 
 
 def render(name, **ctx):
@@ -6353,8 +6391,21 @@ def view_exercice_new(req, conn, user, client_id):
         libelle = req.form.get("libelle", "").strip()
         date_debut = req.form.get("date_debut", "").strip() or None
         date_fin = req.form.get("date_fin", "").strip() or None
+        f = quota_utilisateur(user)
+        # Le plafond se verifie a l'ouverture d'un exercice : un dossier vide
+        # ne consomme rien.
+        autorise, utilises, plafond = quotas.place_disponible(
+            conn, client_id, f["plafond"], f["periodicite"], annee,
+            gestionnaire_id=user["id"], colonne_proprietaire="created_by")
         if not annee:
             error = "Année invalide."
+        elif not autorise:
+            error = quotas.message_plafond(
+                f["nom"], plafond, f["periodicite"], annee, f["suivante_nom"],
+                f["suivante_prix"], f["suivante_argument"],
+                "Demandez à l'administrateur du cabinet de relever votre plafond "
+                "depuis la page Gestionnaires.",
+                avec_formule=bool(f["code"]))
         else:
             try:
                 cur = conn.execute(
@@ -7655,13 +7706,47 @@ def view_gestionnaires(req, conn, user):
     gestionnaires = conn.execute(
         "SELECT * FROM users WHERE role='gestionnaire' ORDER BY email"
     ).fetchall()
-    counts = {}
+    message = None
+    if req.method == "POST" and req.form.get("quota_user_id"):
+        try:
+            cible = int(req.form.get("quota_user_id"))
+        except ValueError:
+            cible = None
+        brut = (req.form.get("max_dossiers") or "").strip()
+        if cible:
+            if brut == "":
+                conn.execute("UPDATE users SET max_dossiers=NULL WHERE id=? AND role='gestionnaire'",
+                             (cible,))
+                message = "Plafond retiré : dossiers illimités pour ce gestionnaire."
+            else:
+                try:
+                    valeur = max(0, int(brut))
+                except ValueError:
+                    valeur = None
+                if valeur is None:
+                    message = "Plafond illisible : aucune modification."
+                else:
+                    conn.execute("UPDATE users SET max_dossiers=? WHERE id=? AND role='gestionnaire'",
+                                 (valeur, cible))
+                    message = "Plafond porté à %d dossier%s." % (valeur, "s" if valeur > 1 else "")
+            conn.commit()
+            gestionnaires = conn.execute(
+                "SELECT * FROM users WHERE role='gestionnaire' ORDER BY email").fetchall()
+
+    import datetime as _dt
+    annee_ref = _dt.date.today().year
+    counts, consommes = {}, {}
     for g in gestionnaires:
         n = conn.execute(
             "SELECT COUNT(*) c FROM clients WHERE created_by=?", (g["id"],)
         ).fetchone()["c"]
         counts[g["id"]] = n
-    return Response(render("gestionnaires.html", user=user, gestionnaires=gestionnaires, counts=counts))
+        utilises, _ids = quotas.dossiers_consommes(
+            conn, annee_ref, gestionnaire_id=g["id"], colonne_proprietaire="created_by")
+        consommes[g["id"]] = utilises
+    return Response(render("gestionnaires.html", user=user, gestionnaires=gestionnaires,
+                           counts=counts, consommes=consommes, quota_annee=annee_ref,
+                           message=message))
 
 
 def view_export_xml(req, conn, user, exercice_id):

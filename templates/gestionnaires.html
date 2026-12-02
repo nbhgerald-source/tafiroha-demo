@@ -5,14 +5,28 @@
   <p class="muted">Un gestionnaire (collaborateur du cabinet) peut créer ses propres clients, mais ne voit jamais les clients créés par les autres gestionnaires ou directement par le cabinet.</p>
   <a class="btn" href="/admin/gestionnaires/new">+ Nouveau gestionnaire</a>
   <a href="/admin" style="margin-left:12px;">← Retour</a>
+  {% if message %}<div class="ok" style="margin-top:12px;">{{ message }}</div>{% endif %}
 </div>
 <div class="card">
   <table>
-    <tr><th>Email</th><th>Clients créés</th><th>Statut</th><th></th></tr>
+    <tr><th>Email</th><th>Clients créés</th>
+      <th>Dossiers {{ quota_annee }}<br><span class="muted" style="font-weight:400;font-size:11px;">consommés / plafond</span></th>
+      <th>Statut</th><th></th></tr>
     {% for g in gestionnaires %}
     <tr{% if g['disabled'] %} style="opacity:0.55;"{% endif %}>
       <td>{{ g['email'] }}{% if g['disabled'] %} <span class="muted" style="font-size:11px;">(désactivé)</span>{% endif %}</td>
       <td>{{ counts[g['id']] }}</td>
+      <td style="white-space:nowrap">
+        <form method="post" style="display:flex;gap:6px;align-items:center;">
+          <input type="hidden" name="quota_user_id" value="{{ g['id'] }}">
+          <span{% if g['max_dossiers'] and consommes[g['id']] >= g['max_dossiers'] %}
+                style="color:#a93226;font-weight:600;"{% endif %}>{{ consommes[g['id']] }}</span>
+          <span class="muted">/</span>
+          <input name="max_dossiers" value="{{ g['max_dossiers'] if g['max_dossiers'] is not none else '' }}"
+                 placeholder="illimité" style="width:78px;margin:0;">
+          <button class="btn" type="submit" style="font-size:12px;padding:4px 10px;">OK</button>
+        </form>
+      </td>
       <td>{% if g['disabled'] %}<span style="color:#b00020;">Inactif</span>{% else %}<span style="color:#1e8449;">Actif</span>{% endif %}</td>
       <td style="white-space:nowrap">
         <a class="btn" href="/admin/users/{{ g['id'] }}/reset-password" style="font-size:12px;padding:4px 10px;background:#555;margin-right:4px;">Réinitialiser mdp</a>
@@ -25,8 +39,15 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="muted">Aucun gestionnaire pour l'instant.</td></tr>
+    <tr><td colspan="5" class="muted">Aucun gestionnaire pour l'instant.</td></tr>
     {% endfor %}
   </table>
+  <p class="muted" style="margin-top:12px;line-height:1.55;">
+    Le plafond s'exprime en dossiers portant au moins un exercice de l'année
+    {{ quota_annee }} : un dossier créé puis laissé vide ne consomme rien, et un
+    dossier déjà traité ne compte qu'une fois. Champ vide = illimité. Au plafond,
+    le gestionnaire ne peut plus ouvrir d'exercice sur un nouveau dossier ; ceux
+    qu'il a déjà restent pleinement utilisables.
+  </p>
 </div>
 {% endblock %}

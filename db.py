@@ -306,6 +306,21 @@ def _migrate_client_pays(conn):
     conn.commit()
 
 
+def _migrate_quota_gestionnaire(conn):
+    """Plafond de dossiers par gestionnaire.
+
+    Le poste bureau tient son plafond de sa licence ; en ligne, il n'y a pas
+    de licence : c'est le cabinet qui alloue un nombre de dossiers a chaque
+    collaborateur. NULL = illimite, pour que les comptes existants ne se
+    retrouvent pas brides du jour au lendemain."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+    if "max_dossiers" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN max_dossiers INTEGER")
+    if "formule" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN formule TEXT")
+    conn.commit()
+
+
 def _migrate_pays_parametres(conn):
     """Taux fiscaux et sociaux saisis par le cabinet pour un Etat OHADA.
 
@@ -399,6 +414,7 @@ def init_db():
     _migrate_mapping_exercice(conn)
     _migrate_client_pays(conn)
     _migrate_pays_parametres(conn)
+    _migrate_quota_gestionnaire(conn)
     _migrate_exercice_depose(conn)
     _migrate_user_clients(conn)
     _migrate_pointage(conn)
