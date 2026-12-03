@@ -770,6 +770,12 @@ SUPPL4_COLONNES_TOTAL = ("G", "H", "I", "J", "K", "L", "M", "N")
 def completer_suppl4(note3):
     """Ajoute a SUPPL4 ses colonnes calculees et sa ligne de total.
 
+    Destine a l'export XML, qui ne sait pas evaluer les formules du classeur.
+    L'export Excel, lui, ne doit PAS recevoir ces valeurs : le modele y porte
+    ses propres formules (=H10+I10, =SUM(INDIRECT(...))), et les ecraser par
+    des constantes priverait le comptable du recalcul des qu'il modifie une
+    ligne dans son tableur.
+
     Renvoie une copie : les dictionnaires d'origine ne sont pas touches."""
     import calc_engine as ce
     n3 = dict((f, dict(v)) for f, v in (note3 or {}).items())
@@ -813,7 +819,7 @@ def completer_suppl4(note3):
     return n3
 
 
-def preparer_saisies(note3: dict, ntexte: dict, plan=None):
+def preparer_saisies(note3: dict, ntexte: dict, plan=None, derives=True):
     """Rend les saisies exploitables par les deux exports.
 
     1. Les lignes de detail ajoutables recoivent leur vraie coordonnee de
@@ -829,7 +835,9 @@ def preparer_saisies(note3: dict, ntexte: dict, plan=None):
     continue de lire les valeurs telles qu'elles sont en base (la NOTE 37
     applique D36/100 dans sa formule)."""
     cellules, colonnes = _pourcentages()
-    n3 = completer_suppl4(note3)
+    # derives=False : l'appelant ecrit dans le classeur, qui calcule lui-meme.
+    n3 = (completer_suppl4(note3) if derives
+          else dict((f, dict(v)) for f, v in (note3 or {}).items()))
     nt = dict((f, dict(v)) for f, v in (ntexte or {}).items())
 
     # NOTE 37 D36 : le taux d'imposition est saisi sur le Sommaire de

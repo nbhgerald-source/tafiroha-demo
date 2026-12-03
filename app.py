@@ -7489,7 +7489,10 @@ def _remplir_feuilles_saisies(wb, client, exo, note3_manual, note_texte, calcule
         plan = xe.plan_tableaux(note3_manual, note_texte)
     insertions = insertions or {}
     note3_origine = note3_manual
-    note3_manual, note_texte = xe.preparer_saisies(note3_manual, note_texte, plan)
+    # derives=False : SUPPL4 garde les formules du modele dans le classeur
+    # exporte ; seul le XML recoit les valeurs calculees.
+    note3_manual, note_texte = xe.preparer_saisies(note3_manual, note_texte, plan,
+                                                   derives=False)
 
     def _ecrivable(feuille, coord):
         """Sur une feuille calculee, on n'ecrit que les cases de saisie : une
