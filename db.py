@@ -292,6 +292,37 @@ def _migrate_mapping_exercice(conn):
     conn.commit()
 
 
+def _migrate_app_parametres(conn):
+    """Reglages propres au cabinet, valables pour toute l'installation.
+
+    Le premier d'entre eux est l'Etat OHADA par defaut : dans un cabinet,
+    l'immense majorite du portefeuille releve du meme Etat, et regler le pays
+    dossier par dossier n'a pas de sens au-dela de quelques clients."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS app_parametres (
+            cle    TEXT PRIMARY KEY,
+            valeur TEXT,
+            maj_le TEXT
+        )""")
+    conn.commit()
+
+
+def get_param(conn, cle, defaut=None):
+    try:
+        r = conn.execute("SELECT valeur FROM app_parametres WHERE cle=?", (cle,)).fetchone()
+    except Exception:
+        return defaut
+    return r["valeur"] if r and r["valeur"] not in (None, "") else defaut
+
+
+def set_param(conn, cle, valeur):
+    conn.execute(
+        "INSERT INTO app_parametres (cle, valeur, maj_le) VALUES (?,?,datetime('now')) "
+        "ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur, maj_le=excluded.maj_le",
+        (cle, valeur))
+    conn.commit()
+
+
 def _migrate_client_pays(conn):
     """Etat OHADA du client.
 
@@ -412,6 +443,7 @@ def init_db():
     _migrate_revision(conn)
     _migrate_anomalies_resolues(conn)
     _migrate_mapping_exercice(conn)
+    _migrate_app_parametres(conn)
     _migrate_client_pays(conn)
     _migrate_pays_parametres(conn)
     _migrate_quota_gestionnaire(conn)

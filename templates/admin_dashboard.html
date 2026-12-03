@@ -9,20 +9,70 @@
   <a class="btn" href="/admin/gestionnaires" style="margin-left:8px;background:#52606b;">Gestionnaires</a>
   <a class="btn" href="/admin/audit" style="margin-left:8px;background:#1a5276;">Audit activité</a>
 </div>
+{% if user['role'] == 'admin' %}
+<div class="card">
+  <h3 style="margin-top:0;">Etat OHADA</h3>
+  {% if message %}<div class="ok">{{ message }}</div>{% endif %}
+  <form method="post" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+    <div>
+      <label>Etat par défaut des nouveaux dossiers</label>
+      <select name="pays_defaut">
+        {% for code, nom in pays_choix %}
+        <option value="{{ code }}"{% if code == pays_defaut %} selected{% endif %}>{{ nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="muted" style="margin:10px 0 0;line-height:1.55;">
+    Appliqué à chaque dossier créé ensuite, sans rien demander. Les dossiers
+    existants ne bougent pas : corrigez-les dans la colonne <strong>Etat</strong>
+    ci-dessous, ou d'un coup avec le bouton en bas du tableau.
+  </p>
+</div>
+{% endif %}
 <div class="card">
   <table>
-    <tr><th>Client</th><th>NCC</th><th>Gestionnaire</th><th>Exercices</th><th></th></tr>
+    <tr><th>Client</th><th>NCC</th><th>Etat</th><th>Gestionnaire</th><th>Exercices</th><th></th></tr>
     {% for c in clients %}
     <tr>
       <td>{{ c['raison_sociale'] }}</td>
       <td>{{ c['ncc'] or '—' }}</td>
+      <td>
+        {% if user['role'] == 'admin' %}
+        <form method="post" style="display:flex;gap:5px;align-items:center;">
+          <input type="hidden" name="client_pays_id" value="{{ c['id'] }}">
+          <select name="pays" style="margin:0;min-width:150px;">
+            {% for code, nom in pays_choix %}
+            <option value="{{ code }}"{% if code == c['pays'] %} selected{% endif %}>{{ nom }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn" type="submit" style="font-size:12px;padding:4px 9px;">OK</button>
+        </form>
+        {% else %}{{ pays_noms.get(c['pays'], c['pays']) }}{% endif %}
+      </td>
       <td>{{ c['gestionnaire_email'] or '<span class="muted">Admin</span>' }}</td>
       <td>{{ counts[c['id']] }}</td>
       <td><a href="/client/{{ c['id'] }}">Ouvrir →</a></td>
     </tr>
     {% else %}
-    <tr><td colspan="5" class="muted">Aucun client pour l'instant.</td></tr>
+    <tr><td colspan="6" class="muted">Aucun client pour l'instant.</td></tr>
     {% endfor %}
   </table>
+  {% if user['role'] == 'admin' and clients %}
+  <form method="post" style="margin-top:14px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;"
+        onsubmit="return confirm('Rattacher TOUS les dossiers du cabinet à cet Etat ? Les réglages individuels seront écrasés.');">
+    <input type="hidden" name="appliquer_a_tous" value="1">
+    <div>
+      <label>Rattacher tous les dossiers à un même Etat</label>
+      <select name="pays">
+        {% for code, nom in pays_choix %}
+        <option value="{{ code }}"{% if code == pays_defaut %} selected{% endif %}>{{ nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn" type="submit" style="background:#52606b;">Appliquer à tout le portefeuille</button>
+  </form>
+  {% endif %}
 </div>
 {% endblock %}

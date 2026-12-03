@@ -60,6 +60,16 @@ PAYS_CHOIX = sorted(((code, info.get("nom", code)) for code, info in PAYS_OHADA.
                     key=lambda x: _sans_accents(x[1]))
 
 
+def pays_defaut_cabinet(conn):
+    """Etat applique aux nouveaux dossiers, faute d'indication contraire.
+
+    Dans un cabinet, presque tout le portefeuille releve du meme Etat :
+    demander le pays a chaque creation serait une question dont la reponse
+    est connue d'avance."""
+    code = (db.get_param(conn, "pays_defaut", PAYS_DEFAUT) or PAYS_DEFAUT).strip().upper()
+    return code if code in PAYS_OHADA else PAYS_DEFAUT
+
+
 def profil_pays(client):
     """Profil de l'Etat dont releve un dossier, avec repli sur le defaut."""
     code = PAYS_DEFAUT
@@ -5996,6 +6006,47 @@ def view_logout(req, conn):
 def view_admin_dashboard(req, conn, user):
     if user["role"] != "admin":
         return Response("Accès refusé", status="403 Forbidden")
+    message = None
+    # Reglages de pays depuis la liste : changer l'Etat d'un dossier ou le
+    # defaut du cabinet sans ouvrir chaque fiche. Au-dela de quelques
+    # dossiers, la saisie unitaire ne se fait plus.
+    if req.method == "POST" and user["role"] == "admin":
+        if req.form.get("pays_defaut") is not None:
+            choix = (req.form.get("pays_defaut") or "").strip().upper()
+            if choix in PAYS_OHADA:
+                db.set_param(conn, "pays_defaut", choix)
+                message = ("Nouveaux dossiers rattachés par défaut à %s."
+                           % PAYS_OHADA[choix].get("nom", choix))
+            else:
+                message = "Etat inconnu : aucune modification."
+        elif req.form.get("client_pays_id"):
+            try:
+                cible = int(req.form.get("client_pays_id"))
+            except ValueError:
+                cible = None
+            choix = (req.form.get("pays") or "").strip().upper()
+            if cible and choix in PAYS_OHADA:
+                conn.execute("UPDATE clients SET pays=? WHERE id=?", (choix, cible))
+                conn.commit()
+                nom = conn.execute("SELECT raison_sociale FROM clients WHERE id=?",
+                                   (cible,)).fetchone()
+                message = ("%s rattaché à %s."
+                           % (nom["raison_sociale"] if nom else "Dossier",
+                              PAYS_OHADA[choix].get("nom", choix)))
+            else:
+                message = "Etat inconnu : aucune modification."
+        elif req.form.get("appliquer_a_tous"):
+            choix = (req.form.get("pays") or "").strip().upper()
+            if choix in PAYS_OHADA:
+                cur = conn.execute("UPDATE clients SET pays=?", (choix,))
+                conn.commit()
+                n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                message = ("%d dossier%s rattaché%s à %s."
+                           % (n, "s" if n > 1 else "", "s" if n > 1 else "",
+                              PAYS_OHADA[choix].get("nom", choix)))
+            else:
+                message = "Etat inconnu : aucune modification."
+
     clients = conn.execute(
         "SELECT c.*, u.email as gestionnaire_email "
         "FROM clients c "
@@ -6006,7 +6057,12 @@ def view_admin_dashboard(req, conn, user):
     for c in clients:
         n = conn.execute("SELECT COUNT(*) c FROM exercices WHERE client_id=?", (c["id"],)).fetchone()["c"]
         counts[c["id"]] = n
-    return Response(render("admin_dashboard.html", user=user, clients=clients, counts=counts))
+    return Response(render("admin_dashboard.html", user=user, clients=clients,
+                           counts=counts, pays_choix=PAYS_CHOIX,
+                           pays_defaut=pays_defaut_cabinet(conn),
+                           pays_noms={c: (PAYS_OHADA.get(c) or {}).get("nom", c)
+                                      for c in PAYS_OHADA},
+                           message=message))
 
 
 def view_client_new(req, conn, user):
@@ -6018,9 +6074,10 @@ def view_client_new(req, conn, user):
         ncc = req.form.get("ncc", "").strip()
         ntd = req.form.get("ntd", "").strip()
         adresse = req.form.get("adresse", "").strip()
-        pays = (req.form.get("pays", "") or PAYS_DEFAUT).strip().upper()
+        defaut = pays_defaut_cabinet(conn)
+        pays = (req.form.get("pays", "") or defaut).strip().upper()
         if pays not in PAYS_OHADA:
-            pays = PAYS_DEFAUT
+            pays = defaut
         email = req.form.get("email", "").strip().lower()
         password = req.form.get("password", "").strip()
         if not raison or not email or not password:
@@ -6044,7 +6101,8 @@ def view_client_new(req, conn, user):
                     return redirect("/gestionnaire")
                 return redirect("/client/%d" % client_id)
     return Response(render("client_new.html", user=user, error=error,
-                           pays_choix=PAYS_CHOIX, pays_defaut=PAYS_DEFAUT))
+                           pays_choix=PAYS_CHOIX,
+                           pays_defaut=pays_defaut_cabinet(conn)))
 
 
 def view_client_dashboard(req, conn, user, client_id):
