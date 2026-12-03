@@ -292,6 +292,39 @@ def _migrate_mapping_exercice(conn):
     conn.commit()
 
 
+def _migrate_journal(conn):
+    """Journal des changements sensibles.
+
+    Un outil qui produit des declarations fiscales doit pouvoir dire qui a
+    change quoi, et quand. Sans cela, personne ne saura dans six mois qui a
+    bascule un dossier d'un Etat a l'autre ni qui a supprime un portefeuille."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS journal (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            fait_le   TEXT NOT NULL DEFAULT (datetime('now')),
+            user_id   INTEGER,
+            email     TEXT,
+            action    TEXT NOT NULL,
+            cible     TEXT,
+            detail    TEXT
+        )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_journal_date ON journal(fait_le DESC)")
+    conn.commit()
+
+
+def journaliser(conn, user, action, cible=None, detail=None):
+    """Enregistre un fait. Ne doit jamais faire echouer l'action elle-meme :
+    un journal indisponible est un probleme, perdre le travail en est un pire."""
+    try:
+        conn.execute(
+            "INSERT INTO journal (user_id, email, action, cible, detail) VALUES (?,?,?,?,?)",
+            ((user["id"] if user else None), (user["email"] if user else None),
+             action, cible, detail))
+        conn.commit()
+    except Exception:
+        pass
+
+
 def _migrate_app_parametres(conn):
     """Reglages propres au cabinet, valables pour toute l'installation.
 
@@ -443,6 +476,7 @@ def init_db():
     _migrate_revision(conn)
     _migrate_anomalies_resolues(conn)
     _migrate_mapping_exercice(conn)
+    _migrate_journal(conn)
     _migrate_app_parametres(conn)
     _migrate_client_pays(conn)
     _migrate_pays_parametres(conn)

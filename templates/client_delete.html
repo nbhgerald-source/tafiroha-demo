@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:720px;margin:30px auto;">
+  <h2 style="margin-top:0;">Supprimer le dossier {{ client['raison_sociale'] }}</h2>
+
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+  <div style="background:#fdedec;border-left:4px solid #a93226;padding:12px 16px;
+              border-radius:4px;line-height:1.6;">
+    <strong>Cette suppression est définitive.</strong> Elle efface le dossier et tout ce
+    qui s'y rattache : exercices, balances, détails TFT, saisies des notes, codification
+    des comptes, pointages et anomalies de révision. Il n'y a pas de corbeille, pas de
+    retour en arrière.
+  </div>
+
+  <table style="margin-top:16px;">
+    <tr><th style="width:38%;">Etat</th><td>{{ pays['nom'] }}</td></tr>
+    <tr><th>{{ pays['identifiant'] }}</th><td>{{ client['ncc'] or '—' }}</td></tr>
+    <tr><th>Exercices</th>
+      <td>
+        {% if exercices %}
+          {% for e in exercices %}{{ e['annee'] }}{% if e['depose_le'] %} (déposé){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+        {% else %}<span class="muted">aucun</span>{% endif %}
+      </td></tr>
+    <tr><th>Lignes de balance</th><td>{{ lignes }}</td></tr>
+  </table>
+
+  <p style="margin:16px 0;line-height:1.6;">
+    <strong>Exportez le dossier avant de le supprimer.</strong> Le fichier
+    <code>.tafiroha</code> contient tout, et permet de le réimporter plus tard si vous
+    changez d'avis ou si la suppression était une erreur.
+  </p>
+  <p><a class="btn" href="/client/{{ client['id'] }}/dossier.tafiroha"
+        style="background:#5b4b8a;">Exporter le dossier complet d'abord</a></p>
+
+  {% if deposes %}
+  <div style="background:#fff8e1;border-left:4px solid #f0ad4e;padding:12px 16px;
+              border-radius:4px;line-height:1.6;margin-top:16px;">
+    Une liasse a été <strong>déposée</strong> pour
+    {% if deposes|length > 1 %}les exercices{% else %}l'exercice{% endif %}
+    {{ deposes|join(', ') }}. Vous supprimeriez la pièce justificative d'une déclaration
+    partie à l'administration fiscale — conservez-en au moins l'export.
+  </div>
+  {% endif %}
+
+  <hr style="margin:20px 0;border:none;border-top:1px solid #e5e8e8;">
+
+  <form method="post">
+    <label>Pour confirmer, recopiez la raison sociale exacte du dossier</label>
+    <input name="confirmation" autocomplete="off" placeholder="{{ client['raison_sociale'] }}"
+           style="max-width:420px;">
+    {% if deposes %}
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-size:13px;">
+      <input type="checkbox" name="atteste_depot" value="1" style="width:auto;margin-top:3px;">
+      <span>J'atteste supprimer en connaissance de cause un dossier dont une liasse a été
+        déposée.</span>
+    </label>
+    {% endif %}
+    <div style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+      <button class="btn" type="submit" style="background:#a93226;">
+        Supprimer définitivement ce dossier
+      </button>
+      <a href="/client/{{ client['id'] }}">Annuler et revenir au dossier</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -11,6 +11,10 @@
   &nbsp;·&nbsp;<a href="/client/{{ client['id'] }}/users">Gérer les utilisateurs</a>
   &nbsp;·&nbsp;<a href="/client/{{ client['id'] }}/dossier.tafiroha">Exporter le dossier complet</a>
   {% endif %}
+  {% if user['role'] == 'admin' %}
+  &nbsp;·&nbsp;<a href="/client/{{ client['id'] }}/supprimer"
+     style="color:#a93226;">Supprimer ce dossier</a>
+  {% endif %}
 </div>
 {% if user['role'] in ('admin', 'gestionnaire') %}
 <div class="card">
@@ -20,17 +24,18 @@
     détermine l'intitulé de l'identifiant fiscal, le taux de TVA retenu par défaut
     dans les contrôles et la possibilité de produire un fichier de télédéclaration.
   </p>
-  <form method="post" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
-    <div>
-      <label>Etat</label>
-      <select name="pays">
-        {% for code, nom in pays_choix %}
-        <option value="{{ code }}"{% if code == pays['code'] %} selected{% endif %}>{{ nom }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <button class="btn" type="submit">Enregistrer</button>
-  </form>
+  <p style="margin:0 0 4px;"><strong>{{ pays['nom'] }}</strong></p>
+  <p class="muted" style="margin:0 0 10px;line-height:1.55;">
+    {% if verrou_annee %}
+    L'exercice {{ verrou_annee }} a été déposé : l'Etat de ce dossier est figé. Le
+    modifier reviendrait à changer rétroactivement le référentiel d'une déclaration
+    déjà partie à l'administration.
+    {% else %}
+    L'Etat se définit à la création du dossier et se corrige depuis le
+    <a href="/admin">tableau de bord</a>, colonne Etat — c'est une décision de cabinet,
+    pas un réglage du dossier.
+    {% endif %}
+  </p>
   <p class="muted" style="margin-top:10px;">
     Télédéclaration :
     {% if pays['teledeclaration'] == 'xml_edi_ci' %}

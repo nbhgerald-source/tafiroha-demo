@@ -60,6 +60,21 @@ PAYS_CHOIX = sorted(((code, info.get("nom", code)) for code, info in PAYS_OHADA.
                     key=lambda x: _sans_accents(x[1]))
 
 
+def dossier_verrouille(conn, client_id):
+    """Un exercice depose fige l'Etat du dossier.
+
+    Changer le pays apres un depot reviendrait a modifier retroactivement le
+    referentiel d'une declaration deja partie a l'administration. Renvoie
+    l'annee du premier exercice depose, ou None."""
+    try:
+        r = conn.execute(
+            "SELECT annee FROM exercices WHERE client_id=? AND depose_le IS NOT NULL "
+            "ORDER BY annee LIMIT 1", (client_id,)).fetchone()
+    except Exception:
+        return None
+    return r["annee"] if r else None
+
+
 def pays_defaut_cabinet(conn):
     """Etat applique aux nouveaux dossiers, faute d'indication contraire.
 
@@ -6015,6 +6030,7 @@ def view_admin_dashboard(req, conn, user):
             choix = (req.form.get("pays_defaut") or "").strip().upper()
             if choix in PAYS_OHADA:
                 db.set_param(conn, "pays_defaut", choix)
+                db.journaliser(conn, user, "pays_defaut_cabinet", None, choix)
                 message = ("Nouveaux dossiers rattachés par défaut à %s."
                            % PAYS_OHADA[choix].get("nom", choix))
             else:
@@ -6025,25 +6041,48 @@ def view_admin_dashboard(req, conn, user):
             except ValueError:
                 cible = None
             choix = (req.form.get("pays") or "").strip().upper()
-            if cible and choix in PAYS_OHADA:
+            verrou = dossier_verrouille(conn, cible) if cible else None
+            ligne = conn.execute("SELECT raison_sociale, pays FROM clients WHERE id=?",
+                                 (cible,)).fetchone() if cible else None
+            if not (cible and choix in PAYS_OHADA):
+                message = "Etat inconnu : aucune modification."
+            elif verrou:
+                message = ("%s : l'exercice %s a été déposé, l'Etat du dossier est figé. "
+                           "Le modifier changerait rétroactivement le référentiel d'une "
+                           "déclaration déjà partie à l'administration."
+                           % (ligne["raison_sociale"] if ligne else "Dossier", verrou))
+            else:
+                avant = ligne["pays"] if ligne else None
                 conn.execute("UPDATE clients SET pays=? WHERE id=?", (choix, cible))
                 conn.commit()
-                nom = conn.execute("SELECT raison_sociale FROM clients WHERE id=?",
-                                   (cible,)).fetchone()
+                db.journaliser(conn, user, "pays_dossier",
+                               ligne["raison_sociale"] if ligne else ("client #%d" % cible),
+                               "%s -> %s" % (avant or "?", choix))
                 message = ("%s rattaché à %s."
-                           % (nom["raison_sociale"] if nom else "Dossier",
+                           % (ligne["raison_sociale"] if ligne else "Dossier",
                               PAYS_OHADA[choix].get("nom", choix)))
-            else:
-                message = "Etat inconnu : aucune modification."
         elif req.form.get("appliquer_a_tous"):
             choix = (req.form.get("pays") or "").strip().upper()
             if choix in PAYS_OHADA:
-                cur = conn.execute("UPDATE clients SET pays=?", (choix,))
+                # Les dossiers dont une liasse est deposee sont epargnes : une
+                # operation de masse ne doit pas defaire ce qu'un verrou protege.
+                figes, changes = [], 0
+                for r in conn.execute("SELECT id, raison_sociale FROM clients").fetchall():
+                    if dossier_verrouille(conn, r["id"]):
+                        figes.append(r["raison_sociale"])
+                        continue
+                    conn.execute("UPDATE clients SET pays=? WHERE id=?", (choix, r["id"]))
+                    changes += 1
                 conn.commit()
-                n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                db.journaliser(conn, user, "pays_portefeuille", "tous les dossiers",
+                               "%d -> %s, %d figés" % (changes, choix, len(figes)))
                 message = ("%d dossier%s rattaché%s à %s."
-                           % (n, "s" if n > 1 else "", "s" if n > 1 else "",
+                           % (changes, "s" if changes > 1 else "", "s" if changes > 1 else "",
                               PAYS_OHADA[choix].get("nom", choix)))
+                if figes:
+                    message += (" %d dossier%s épargné%s car une liasse y a été déposée : %s."
+                                % (len(figes), "s" if len(figes) > 1 else "",
+                                   "s" if len(figes) > 1 else "", ", ".join(figes[:5])))
             else:
                 message = "Etat inconnu : aucune modification."
 
@@ -6060,6 +6099,8 @@ def view_admin_dashboard(req, conn, user):
     return Response(render("admin_dashboard.html", user=user, clients=clients,
                            counts=counts, pays_choix=PAYS_CHOIX,
                            pays_defaut=pays_defaut_cabinet(conn),
+                           verrous={c["id"]: dossier_verrouille(conn, c["id"])
+                                    for c in clients},
                            pays_noms={c: (PAYS_OHADA.get(c) or {}).get("nom", c)
                                       for c in PAYS_OHADA},
                            message=message))
@@ -6103,6 +6144,125 @@ def view_client_new(req, conn, user):
     return Response(render("client_new.html", user=user, error=error,
                            pays_choix=PAYS_CHOIX,
                            pays_defaut=pays_defaut_cabinet(conn)))
+
+
+# ─── Suppression d'un dossier client ────────────────────────────────────────
+
+def supprimer_dossier(conn, client_id):
+    """Efface un dossier et tout ce qui s'y rattache. Irreversible.
+
+    La liste des tables vient de dossier.py, qui sert deja a exporter un
+    dossier complet : une seule liste a tenir a jour, et rien ne peut etre
+    oublie d'un cote sans l'etre de l'autre."""
+    resume = {}
+
+    def compter(sql, params):
+        cur = conn.execute(sql, params)
+        return cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+
+    exercices = [r["id"] for r in conn.execute(
+        "SELECT id FROM exercices WHERE client_id=?", (client_id,)).fetchall()]
+
+    for table, _cols in dossier.TABLES_EXERCICE:
+        if not _table_existe(conn, table) or not exercices:
+            continue
+        n = 0
+        for eid in exercices:
+            n += compter("DELETE FROM %s WHERE exercice_id=?" % table, (eid,))
+        if n:
+            resume[table] = n
+    for table, _cols in dossier.TABLES_CLIENT:
+        if not _table_existe(conn, table):
+            continue
+        n = compter("DELETE FROM %s WHERE client_id=?" % table, (client_id,))
+        if n:
+            resume[table] = n
+    if exercices:
+        resume["exercices"] = compter("DELETE FROM exercices WHERE client_id=?", (client_id,))
+
+    # Comptes d'acces : on detache, et on supprime ceux qui n'avaient que ce
+    # dossier. Laisser un compte client sans dossier, c'est laisser quelqu'un
+    # se connecter sur du vide.
+    orphelins = []
+    if _table_existe(conn, "user_clients"):
+        rattaches = [r["user_id"] for r in conn.execute(
+            "SELECT user_id FROM user_clients WHERE client_id=?", (client_id,)).fetchall()]
+        conn.execute("DELETE FROM user_clients WHERE client_id=?", (client_id,))
+        for uid in rattaches:
+            reste = conn.execute(
+                "SELECT COUNT(*) n FROM user_clients WHERE user_id=?", (uid,)).fetchone()["n"]
+            r = conn.execute("SELECT email, role FROM users WHERE id=?", (uid,)).fetchone()
+            if not reste and r and r["role"] == "client":
+                orphelins.append(r["email"])
+                conn.execute("DELETE FROM users WHERE id=?", (uid,))
+    try:
+        for r in conn.execute("SELECT id, email, role FROM users WHERE client_id=?",
+                              (client_id,)).fetchall():
+            if r["role"] == "client" and r["email"] not in orphelins:
+                orphelins.append(r["email"])
+                conn.execute("DELETE FROM users WHERE id=?", (r["id"],))
+            else:
+                conn.execute("UPDATE users SET client_id=NULL WHERE id=?", (r["id"],))
+    except Exception:
+        pass
+
+    conn.execute("DELETE FROM clients WHERE id=?", (client_id,))
+    conn.commit()
+    return resume, orphelins
+
+
+def _table_existe(conn, table):
+    try:
+        return bool(conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone())
+    except Exception:
+        return False
+
+
+def view_client_delete(req, conn, user, client_id):
+    """Page de suppression d'un dossier, reservee a l'administrateur.
+
+    On exige la saisie de la raison sociale : une boite de dialogue se clique
+    sans lire, un nom se tape en connaissance de cause. Et on propose l'export
+    du dossier juste avant, parce qu'une suppression regrettee n'a pas de
+    retour en arriere."""
+    client = conn.execute("SELECT * FROM clients WHERE id=?", (client_id,)).fetchone()
+    if not client:
+        return Response("Client introuvable", status="404 Not Found")
+    if user["role"] != "admin":
+        return Response("Accès refusé", status="403 Forbidden")
+
+    exercices = conn.execute(
+        "SELECT annee, depose_le FROM exercices WHERE client_id=? ORDER BY annee",
+        (client_id,)).fetchall()
+    deposes = [e["annee"] for e in exercices if e["depose_le"]]
+    lignes = conn.execute(
+        "SELECT COUNT(*) n FROM balance_lignes WHERE exercice_id IN "
+        "(SELECT id FROM exercices WHERE client_id=?)", (client_id,)).fetchone()["n"]
+    error = None
+
+    if req.method == "POST":
+        saisi = (req.form.get("confirmation") or "").strip()
+        atteste = req.form.get("atteste_depot") == "1"
+        if saisi.casefold() != (client["raison_sociale"] or "").strip().casefold():
+            error = ("La raison sociale saisie ne correspond pas. Recopiez-la "
+                     "exactement pour confirmer.")
+        elif deposes and not atteste:
+            error = ("Une liasse a été déposée sur cet exercice : cochez la case "
+                     "pour attester que vous le supprimez en connaissance de cause.")
+        else:
+            resume, orphelins = supprimer_dossier(conn, client_id)
+            db.journaliser(
+                conn, user, "suppression_dossier", client["raison_sociale"],
+                "%d exercice(s), %d ligne(s) de balance%s"
+                % (len(exercices), lignes,
+                   ", comptes supprimés : " + ", ".join(orphelins) if orphelins else ""))
+            return redirect("/admin")
+
+    return Response(render("client_delete.html", user=user, client=client,
+                           exercices=exercices, deposes=deposes, lignes=lignes,
+                           pays=profil_pays_complet(conn, client), error=error))
+
 
 
 def view_client_dashboard(req, conn, user, client_id):
@@ -6167,19 +6327,10 @@ def view_client_dashboard(req, conn, user, client_id):
             else:
                 message = "Aucune modification."
 
-    # Changement d'Etat OHADA du dossier : le referentiel comptable ne bouge
-    # pas, mais l'identifiant fiscal, le taux de TVA par defaut et la
-    # disponibilite de la teledeclaration en dependent.
-    if req.method == "POST" and req.form.get("pays") is not None \
-            and user["role"] in ("admin", "gestionnaire"):
-        choix = (req.form.get("pays") or "").strip().upper()
-        if choix in PAYS_OHADA:
-            conn.execute("UPDATE clients SET pays=? WHERE id=?", (choix, client_id))
-            conn.commit()
-            client = conn.execute("SELECT * FROM clients WHERE id=?", (client_id,)).fetchone()
-            message = "Dossier rattache a : %s." % PAYS_OHADA[choix].get("nom", choix)
-        else:
-            message = "Etat inconnu : aucune modification."
+    # L'Etat du dossier ne se change plus ici : c'est une decision de cabinet,
+    # qui se prend depuis le tableau de bord. Multiplier les portes d'entree
+    # sur un reglage qui deplace le taux de TVA de reference et conditionne la
+    # teledeclaration, c'est inviter la fausse manoeuvre.
     exercices = conn.execute(
         "SELECT * FROM exercices WHERE client_id=? ORDER BY annee DESC", (client_id,)
     ).fetchall()
@@ -6201,6 +6352,7 @@ def view_client_dashboard(req, conn, user, client_id):
                            taux_retenu=taux_retenu,
                            taux_surcharge=(taux_retenu is not None
                                            and taux_retenu != profil.get("taux_tva")),
+                           verrou_annee=dossier_verrouille(conn, client_id),
                            message=message))
 
 
@@ -8200,6 +8352,10 @@ def dispatch(req, conn):
     if path.startswith("/client/") and path.endswith("/dossier.tafiroha"):
         client_id = int(path.split("/")[2])
         return view_dossier_export(req, conn, user, client_id)
+
+    if path.startswith("/client/") and path.endswith("/supprimer"):
+        client_id = int(path.split("/")[2])
+        return view_client_delete(req, conn, user, client_id)
 
     if path.startswith("/client/") and path.endswith("/exercices/new"):
         client_id = int(path.split("/")[2])

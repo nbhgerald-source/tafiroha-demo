@@ -39,7 +39,11 @@
       <td>{{ c['raison_sociale'] }}</td>
       <td>{{ c['ncc'] or '—' }}</td>
       <td>
-        {% if user['role'] == 'admin' %}
+        {% if verrous.get(c['id']) %}
+        {{ pays_noms.get(c['pays'], c['pays']) }}
+        <span class="muted" title="Exercice {{ verrous[c['id']] }} déposé : Etat figé"
+              style="font-size:12px;">· figé</span>
+        {% elif user['role'] == 'admin' %}
         <form method="post" style="display:flex;gap:5px;align-items:center;">
           <input type="hidden" name="client_pays_id" value="{{ c['id'] }}">
           <select name="pays" style="margin:0;min-width:150px;">
