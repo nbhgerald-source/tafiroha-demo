@@ -909,6 +909,16 @@ def preparer_saisies(note3: dict, ntexte: dict, plan=None, derives=True):
         if txt:
             nt[feuille] = txt
 
+    # La conversion a lieu ICI, avant les valeurs que nous calculons nous-
+    # memes plus bas : un ratio comme la variation N/N-1 de la NOTE 21 est
+    # deja une fraction, le diviser une seconde fois par 100 le fausserait.
+    if cellules or colonnes:
+        for feuille, valeurs in n3.items():
+            for coord in list(valeurs):
+                if re.match(r"^[A-Z]{1,3}[0-9]{1,5}$", str(coord)):
+                    valeurs[coord] = _en_fraction(
+                        feuille, coord, valeurs[coord], cellules, colonnes)
+
     # NOTE 13 : la colonne "Montant total" vaut valeur nominale x nombre de
     # titres, et le TOTAL ajoute la ligne "Apporteurs, capital non appele".
     # Ces deux valeurs sont calculees, jamais saisies : sans cette reprise
@@ -934,9 +944,11 @@ def preparer_saisies(note3: dict, ntexte: dict, plan=None, derives=True):
     # Totaux que le classeur calcule par une formule auto-ajustable : ils
     # rejoignent les saisies, sans quoi la ligne "TOTAL PRODUITS ACCESSOIRES"
     # de la NOTE 21 partait vide dans le fichier XML.
-    for feuille, cellules in totaux_dynamiques(note3).items():
+    # NB : surtout pas "cellules" comme variable de boucle, elle porte deja
+    # l'ensemble des cellules au format pourcentage utilise plus bas.
+    for feuille, totaux_feuille in totaux_dynamiques(note3).items():
         cible = n3.setdefault(feuille, {})
-        for coord, valeur in cellules.items():
+        for coord, valeur in totaux_feuille.items():
             cible.setdefault(coord, valeur)
         # Colonne de variation N/N-1, calculee comme le fait le classeur.
         if feuille == "NOTE 21":
@@ -947,13 +959,6 @@ def preparer_saisies(note3: dict, ntexte: dict, plan=None, derives=True):
                 cible.setdefault("H27", 1 if f27 > 0 else -1)
 
     normaliser_listes(n3, nt)
-
-    if cellules or colonnes:
-        for feuille, valeurs in n3.items():
-            for coord in list(valeurs):
-                if re.match(r"^[A-Z]{1,3}[0-9]{1,5}$", str(coord)):
-                    valeurs[coord] = _en_fraction(
-                        feuille, coord, valeurs[coord], cellules, colonnes)
 
     return n3, nt
 
