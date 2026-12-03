@@ -756,6 +756,63 @@ def ce_num(v):
     return _ce._num(v)
 
 
+# SUPPL4 : le classeur officiel calcule par formule les colonnes J (total des
+# amortissements), K (valeur residuelle), M (plus-value) et N (moins-value),
+# ainsi que la ligne de total des complements DGI (ligne 11 du modele, codes
+# NO_SUPPL4BIS). Ces formules ne figurent pas dans sheets_raw : sans ce
+# complement, le detail partait seul et la ligne de total arrivait vide chez
+# e-impots. Les regles sont celles du classeur : J=H+I, K=G-J,
+# M=SI(L>K;L-K;"") et N=SI(L<K;K-L;"").
+SUPPL4_LIGNE_TOTAL = 11
+SUPPL4_COLONNES_TOTAL = ("G", "H", "I", "J", "K", "L", "M", "N")
+
+
+def completer_suppl4(note3):
+    """Ajoute a SUPPL4 ses colonnes calculees et sa ligne de total.
+
+    Renvoie une copie : les dictionnaires d'origine ne sont pas touches."""
+    import calc_engine as ce
+    n3 = dict((f, dict(v)) for f, v in (note3 or {}).items())
+    raw = n3.get("SUPPL4")
+    if not raw:
+        return n3
+
+    motif = re.compile(r"^D_([A-Za-z])_(\d+)$", re.I)
+    lignes = sorted({int(m.group(2)) for m in
+                     (motif.match(str(c)) for c in raw) if m})
+    if not lignes:
+        return n3
+
+    def val(col, i):
+        for cle in ("D_%s_%d" % (col, i), "D_%s_%d" % (col.lower(), i)):
+            if cle in raw:
+                return ce._num(raw[cle])
+        return 0.0
+
+    totaux = dict((c, 0.0) for c in SUPPL4_COLONNES_TOTAL)
+    for i in lignes:
+        g, h, iam, l = val("G", i), val("H", i), val("I", i), val("L", i)
+        j = h + iam
+        k = g - j
+        m = (l - k) if l > k else ""
+        n = (k - l) if (l not in (0, "", None) and l < k) else ""
+        for col, valeur in (("J", j), ("K", k), ("M", m), ("N", n)):
+            cle = "D_%s_%d" % (col, i)
+            if cle not in raw and valeur not in ("", None):
+                raw[cle] = valeur
+        for col, valeur in (("G", g), ("H", h), ("I", iam), ("J", j),
+                            ("K", k), ("L", l), ("M", m), ("N", n)):
+            totaux[col] += ce._num(valeur)
+
+    # La ligne de total du modele descend avec le tableau : elle est posee ici
+    # a sa coordonnee d'origine, preparer_saisies la decalera comme le reste.
+    for col in SUPPL4_COLONNES_TOTAL:
+        coord = "%s%d" % (col, SUPPL4_LIGNE_TOTAL)
+        if coord not in raw and totaux[col]:
+            raw[coord] = totaux[col]
+    return n3
+
+
 def preparer_saisies(note3: dict, ntexte: dict, plan=None):
     """Rend les saisies exploitables par les deux exports.
 
@@ -772,7 +829,7 @@ def preparer_saisies(note3: dict, ntexte: dict, plan=None):
     continue de lire les valeurs telles qu'elles sont en base (la NOTE 37
     applique D36/100 dans sa formule)."""
     cellules, colonnes = _pourcentages()
-    n3 = dict((f, dict(v)) for f, v in (note3 or {}).items())
+    n3 = completer_suppl4(note3)
     nt = dict((f, dict(v)) for f, v in (ntexte or {}).items())
 
     # NOTE 37 D36 : le taux d'imposition est saisi sur le Sommaire de
