@@ -1127,6 +1127,19 @@ def controles_inventaire(c, manual, textes, balN, notes, sheets_raw):
                   % (_fmt(inv_cess), _fmt(total_sorties)),
                   JUSTIFIER, None, inv_cess - total_sorties)
 
+    # Totaux SUPPL4 non transmis : la limite vient du portail, pas de nous.
+    # Le collaborateur doit savoir pourquoi sa ligne TOTAL sera vide sur le
+    # brouillon DGI, sans quoi il croira a une regression de l'application.
+    if len(lignes) > 30:
+        c.add("IMM-26", "IMM",
+              "Inventaire de %d lignes : la ligne de total n'est volontairement "
+              "pas transmise dans le fichier XML. Le portail e-impots n'imprime "
+              "qu'une seule page du tableau SUPPL4 lorsqu'il recoit ce total : "
+              "vous perdriez %d lignes sur le brouillon. Les montants restent "
+              "justes et la DGI recalcule le total ; l'export Excel, lui, porte "
+              "bien la ligne de total (%s de valeur d'acquisition)."
+              % (len(lignes), len(lignes) - 30, _fmt(inv_brut)), INFO)
+
     # --- lignes rattachees a un compte hors immobilisations -----------------
     hors = [l for l in lignes if l["compte"] and not (
         21000 <= (_cle_compte(l["compte"]) or 0) < 28000)]

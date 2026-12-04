@@ -763,6 +763,17 @@ def ce_num(v):
 # complement, le detail partait seul et la ligne de total arrivait vide chez
 # e-impots. Les regles sont celles du classeur : J=H+I, K=G-J,
 # M=SI(L>K;L-K;"") et N=SI(L<K;K-L;"").
+# Le portail e-impots n'imprime qu'une seule page du tableau SUPPL4 lorsque la
+# ligne de total (bloc fixe SUPPL4BIS) accompagne le detail : verifie sur un
+# inventaire de 65 lignes, le brouillon passe de 3 pages (65 lignes, total
+# vide) a 1 page (30 lignes, total servi). Entre un inventaire complet sans
+# total et un total avec 35 lignes perdues, le choix n'est pas discutable :
+# les lignes priment. On n'envoie donc les totaux que lorsque le detail tient
+# sur la premiere page. Le jour ou la DGI corrigera son rendu, il suffira de
+# porter ce seuil tres haut.
+SUPPL4_LIGNES_PAR_PAGE = 30
+SUPPL4_CODES_TOTAL = tuple("NO_SUPPL4BIS_1_%d" % i for i in range(1, 9))
+
 SUPPL4_LIGNE_TOTAL = 11
 SUPPL4_COLONNES_TOTAL = ("G", "H", "I", "J", "K", "L", "M", "N")
 
@@ -1229,9 +1240,17 @@ def generate_xml(conn, exercice_id: int, client: dict, exo: dict, periode: str =
     # --- champsTableauxFixes ---
     exclues = {str(f).strip().upper() for f in (feuilles_exclues or ())}
 
+    # Totaux SUPPL4 : voir SUPPL4_LIGNES_PAR_PAGE. Au-dela, les envoyer
+    # ferait perdre au brouillon DGI toutes les lignes de la deuxieme page.
+    entree_s4 = next((e for e in plan if e["feuille"] == "SUPPL4"), None)
+    lignes_s4 = (entree_s4 or {}).get("lignes") or 0
+    codes_omis = set(SUPPL4_CODES_TOTAL) if lignes_s4 > SUPPL4_LIGNES_PAR_PAGE else set()
+
     out.append("  <champsTableauxFixes>")
     for c in _CHAMPS_FIXES:
         if c["onglet"].strip().upper() in exclues:
+            continue
+        if c["code_champ"] in codes_omis:
             continue
         if c["code_champ"] in fiches_fixes:
             v, is_text = fiches_fixes[c["code_champ"]]
