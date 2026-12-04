@@ -953,6 +953,193 @@ def controles_imm(c, balN, balN1, manual):
 
 
 # ---------------------------------------------------------------------------
+# INV  rapprochement de l'inventaire SUPPL4 avec la balance
+# ---------------------------------------------------------------------------
+# SUPPL4 est saisi a la main (ou importe d'un fichier d'inventaire) tandis que
+# les NOTES 3A et 3C se calculent sur la balance. Rien ne les rapprochait : un
+# inventaire incomplet partait a la DGI avec des notes justes, et la
+# contradiction n'apparaissait qu'au controle fiscal.
+
+# Libelles des rubriques de la NOTE 3A, par ligne du modele. Les plages de
+# comptes, elles, sont lues dans les formules du classeur : si la DGI les
+# change, le controle suit sans retouche.
+RUBRIQUES_3A = {
+    12: "Frais de developpement et de prospection",
+    13: "Brevets, licences, logiciels",
+    14: "Fonds commercial et droit au bail",
+    15: "Autres immobilisations incorporelles",
+    17: "Terrains hors immeuble de placement",
+    18: "Terrains - immeuble de placement",
+    19: "Batiments hors immeuble de placement",
+    20: "Batiments - immeuble de placement",
+    21: "Amenagements, agencements et installations",
+    22: "Materiel, mobilier et actifs biologiques",
+    23: "Materiel de transport",
+    25: "Avances et acomptes sur immobilisations incorporelles",
+    26: "Avances et acomptes sur immobilisations corporelles",
+    28: "Titres de participation",
+    29: "Autres immobilisations financieres",
+}
+
+
+def _plages_rubriques_3a(sheets_raw):
+    """{ligne du modele: (debut, fin)} lu dans les SUMIFS de la colonne D."""
+    plages = {}
+    raw = (sheets_raw or {}).get("NOTE 3A") or {}
+    for ligne in RUBRIQUES_3A:
+        f = raw.get("D%d" % ligne)
+        if not isinstance(f, str):
+            continue
+        debut = re.search(r'">=\s*(\d+)"', f)
+        fin = re.search(r'"<\s*(\d+)"', f)
+        if debut and fin:
+            plages[ligne] = (int(debut.group(1)), int(fin.group(1)))
+    return plages
+
+
+def _lignes_suppl4(manual, textes):
+    """Lignes de l'inventaire : [{rang, compte, designation, G, H, I, L}]."""
+    raw = (manual or {}).get("SUPPL4") or {}
+    txt = (textes or {}).get("SUPPL4") or {}
+    rangs = set()
+    for cle in list(raw) + list(txt):
+        m = re.match(r"^(?:D|desig|compte|date)_?([A-Za-z]*)_?(\d+)$", str(cle))
+        m2 = re.match(r"^D_([A-Za-z])_(\d+)$", str(cle))
+        m3 = re.match(r"^(?:desig|compte|date)_(\d+)$", str(cle))
+        if m2:
+            rangs.add(int(m2.group(2)))
+        elif m3:
+            rangs.add(int(m3.group(1)))
+    lignes = []
+    for i in sorted(rangs):
+        def v(col):
+            for cle in ("D_%s_%d" % (col, i), "D_%s_%d" % (col.lower(), i)):
+                if cle in raw:
+                    return _n(raw[cle])
+            return 0.0
+        lignes.append({
+            "rang": i,
+            "compte": str(txt.get("compte_%d" % i, "") or "").strip(),
+            "designation": str(txt.get("desig_%d" % i, "") or "").strip(),
+            "G": v("G"), "H": v("H"), "I": v("I"), "L": v("L"),
+        })
+    return lignes
+
+
+def _cle_compte(compte):
+    """Numero de compte ramene a la clef Table a 5 chiffres de la balance."""
+    chiffres = "".join(c for c in str(compte) if c.isdigit())
+    if not chiffres:
+        return None
+    return int(chiffres[:5].ljust(5, "0"))
+
+
+def controles_inventaire(c, manual, textes, balN, notes, sheets_raw):
+    """Rapproche l'inventaire SUPPL4 des NOTES 3A et 3C."""
+    lignes = _lignes_suppl4(manual, textes)
+    if not lignes:
+        return                      # pas d'inventaire saisi : rien a rapprocher
+
+    n3a = (notes or {}).get("NOTE 3A") or {}
+    n3c = (notes or {}).get("NOTE 3C") or {}
+    m3a = (manual or {}).get("NOTE 3A") or {}
+    seuil = 1000.0                  # en deca, c'est un arrondi de saisie
+
+    inv_brut = sum(l["G"] for l in lignes)
+    inv_ant  = sum(l["H"] for l in lignes)
+    inv_exo  = sum(l["I"] for l in lignes)
+    inv_cess = sum(l["L"] for l in lignes)
+
+    def comparer(code, libelle, inventaire, liasse, precision):
+        ecart = inventaire - liasse
+        if abs(ecart) < 0.5:
+            return
+        gravite = JUSTIFIER if abs(ecart) >= seuil else INFO
+        c.add(code, "IMM",
+              "%s : l'inventaire SUPPL4 totalise %s, %s en annonce %s, soit un "
+              "ecart de %s. %s"
+              % (libelle, _fmt(inventaire), precision, _fmt(liasse), _fmt(ecart),
+                 "Completez l'inventaire ou corrigez la balance."
+                 if abs(ecart) >= seuil else
+                 "Ecart inferieur a 1 000 : il s'agit vraisemblablement d'arrondis "
+                 "de saisie ligne a ligne."),
+              gravite, None, abs(ecart))
+
+    if "J30" in n3a:
+        comparer("IMM-20", "Valeurs brutes des immobilisations", inv_brut,
+                 _n(n3a.get("J30")), "la NOTE 3A (immobilisations brutes a la cloture)")
+    if "D24" in n3c:
+        comparer("IMM-21", "Amortissements anterieurs", inv_ant,
+                 _n(n3c.get("D24")), "la NOTE 3C (cumul a l'ouverture)")
+    if "F24" in n3c:
+        comparer("IMM-22", "Dotations aux amortissements de l'exercice", inv_exo,
+                 _n(n3c.get("F24")), "la NOTE 3C (dotations de l'exercice)")
+
+    # --- cessions : la NOTE 3A les connait, l'inventaire doit les detailler ---
+    plages = _plages_rubriques_3a(sheets_raw)
+    for ligne, (lo, hi) in sorted(plages.items()):
+        # Meme calcul que le classeur : mouvements crediteurs de la plage,
+        # moins les virements de poste a poste saisis en colonne I.
+        mvt = _somme(balN, lo, hi, "mvt_credit")
+        virements = _n(m3a.get("I%d" % ligne))
+        cession = mvt - virements
+        if cession < seuil:
+            continue
+        candidates = [l for l in lignes
+                      if (_cle_compte(l["compte"]) or 0) >= lo
+                      and (_cle_compte(l["compte"]) or 0) < hi]
+        detaille = sum(l["L"] for l in candidates)
+        if abs(detaille - cession) < 0.5:
+            continue
+        # Lignes les plus probables : meme rubrique, aucun prix de cession
+        # saisi, valeur d'acquisition la plus proche du montant sorti.
+        probables = sorted((l for l in candidates if not l["L"]),
+                           key=lambda l: abs(l["G"] - cession))[:3]
+        pistes = " ; ".join(
+            "ligne %d compte %s \"%s\" (valeur %s)"
+            % (l["rang"] + 1, l["compte"] or "?", (l["designation"] or "sans libelle")[:40],
+               _fmt(l["G"]))
+            for l in probables)
+        c.add("IMM-23", "IMM",
+              "%s : la NOTE 3A constate une sortie de %s (mouvements crediteurs "
+              "%d a %d, hors virements de poste a poste), alors que l'inventaire "
+              "SUPPL4 ne detaille que %s de prix de cession sur cette rubrique. "
+              "La valeur finale reste juste, mais la sortie n'apparait pas dans le "
+              "tableau des amortissements : e-impots y verra une contradiction "
+              "entre deux notes.%s"
+              % (RUBRIQUES_3A.get(ligne, "Rubrique %d" % ligne), _fmt(cession),
+                 lo, hi, _fmt(detaille),
+                 (" Lignes probables : " + pistes + ".") if pistes else
+                 " Aucune ligne d'inventaire ne porte sur cette rubrique."),
+              JUSTIFIER, None, abs(cession - detaille))
+
+    # --- cas inverse : une cession saisie que la balance ne connait pas ------
+    if inv_cess:
+        total_sorties = 0.0
+        for ligne, (lo, hi) in plages.items():
+            total_sorties += max(0.0, _somme(balN, lo, hi, "mvt_credit")
+                                 - _n(m3a.get("I%d" % ligne)))
+        if inv_cess - total_sorties >= seuil:
+            c.add("IMM-24", "IMM",
+                  "L'inventaire SUPPL4 declare %s de prix de cession alors que la "
+                  "balance ne fait apparaitre que %s de sorties d'immobilisations. "
+                  "Verifiez que les cessions ont bien ete comptabilisees."
+                  % (_fmt(inv_cess), _fmt(total_sorties)),
+                  JUSTIFIER, None, inv_cess - total_sorties)
+
+    # --- lignes rattachees a un compte hors immobilisations -----------------
+    hors = [l for l in lignes if l["compte"] and not (
+        21000 <= (_cle_compte(l["compte"]) or 0) < 28000)]
+    if hors:
+        c.add("IMM-25", "IMM",
+              "%d ligne(s) d'inventaire portent un compte hors de la classe des "
+              "immobilisations (21 a 27) : %s. Elles alourdissent le tableau sans "
+              "etre rapprochables des notes."
+              % (len(hors), " ; ".join("ligne %d compte %s" % (l["rang"] + 1, l["compte"])
+                                       for l in hors[:5])),
+              INFO)
+
+# ---------------------------------------------------------------------------
 # STK  stocks
 # ---------------------------------------------------------------------------
 def controles_stk(c, balN, balN1):
@@ -1770,6 +1957,7 @@ def run_controls(balN, balN1, bilan=None, resultat=None, tft=None, manual=None,
         (controles_eta, (bilan, resultat, tft, balN, balN1, notes, manual, tftn,
                          sheets_raw), "ETA"),
         (controles_mouvement, (balN,), "ETA"),
+        (controles_inventaire, (manual, textes, balN, notes, sheets_raw), "IMM"),
         (controles_cpl, (client, exo, manual, balN, textes), "CPL"),
     ):
         try:
